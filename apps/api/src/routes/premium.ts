@@ -4,8 +4,8 @@ import express, { Router } from 'express';
 import Stripe from 'stripe';
 import { z } from 'zod';
 import { one, q } from '../db.js';
-import { HttpError, parse, requireAuth, type AuthedRequest } from '../lib.js';
-import { PRICES, PACKS, PLAN_LABEL, currentPlan, type Plan, type PackId } from '../plans.js';
+import { HttpError, parse, requireAuth, requireAdmin, type AuthedRequest } from '../lib.js';
+import { PACKS, PLAN_LABEL, currentPlan, getPrices, setPrices, type Plan, type PackId } from '../plans.js';
 
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 const APP_URL = process.env.APP_URL ?? 'http://localhost:5173';
@@ -17,7 +17,9 @@ const PLAN_FEATURES: Record<Exclude<Plan, 'free'>, string[]> = {
   platinum: ['Tudo do Gold', 'Curtida prioritária: seja visto antes', 'Mensagem antes do match', 'Confirmação de leitura'],
 };
 
-r.get('/plans', (_req, res) => {
+r.get('/plans', async (_req, res) => {
+  const PRICES = (await getPrices()).plans;
+  const packPrices = (await getPrices()).packs;
   res.json({
     enabled: !!stripe,
     currency: 'BRL',
@@ -25,8 +27,20 @@ r.get('/plans', (_req, res) => {
       id, label: PLAN_LABEL[id], features: PLAN_FEATURES[id],
       options: ([1, 6, 12] as const).map((months) => ({ months, priceCents: PRICES[id][months] })),
     })),
-    packs: Object.entries(PACKS).map(([id, p]) => ({ id, label: p.label, priceCents: p.priceCents })),
+    packs: Object.entries(PACKS).map(([id, p]) => ({ id, label: p.label, priceCents: packPrices[id as PackId] })),
   });
+});
+
+// ---------- Painel admin: editar preços (vale para novas compras; quem já assina mantém o preço até cancelar) ----------
+const cents = z.number().int().min(100, 'mínimo R$ 1,00').max(1_000_000, 'máximo R$ 10.000,00');
+const months = z.object({ 1: cents, 6: cents, 12: cents });
+r.get('/admin/prices', requireAuth, requireAdmin, async (_req, res) => res.json(await getPrices()));
+r.put('/admin/prices', requireAuth, requireAdmin, async (req, res) => {
+  const body = parse(z.object({
+    plans: z.object({ plus: months, gold: months, platinum: months }),
+    packs: z.object(Object.fromEntries(Object.keys(PACKS).map((k) => [k, cents])) as Record<PackId, typeof cents>),
+  }), req.body);
+  res.json(await setPrices(body as any, (req as AuthedRequest).userId));
 });
 
 async function customerFor(userId: string) {
@@ -54,7 +68,7 @@ r.post('/checkout', requireAuth, async (req, res) => {
       quantity: 1,
       price_data: {
         currency: 'brl',
-        unit_amount: PRICES[body.plan][body.months],
+        unit_amount: (await getPrices()).plans[body.plan][body.months],
         recurring: { interval: 'month', interval_count: body.months },
         product_data: { name: `${PLAN_LABEL[body.plan]} — ${body.months} ${body.months === 1 ? 'mês' : 'meses'}` },
       },
@@ -75,7 +89,7 @@ r.post('/packs/checkout', requireAuth, async (req, res) => {
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
     customer: await customerFor(userId),
-    line_items: [{ quantity: 1, price_data: { currency: 'brl', unit_amount: pack.priceCents, product_data: { name: `Sintonia — ${pack.label}` } } }],
+    line_items: [{ quantity: 1, price_data: { currency: 'brl', unit_amount: (await getPrices()).packs[packId], product_data: { name: `Sintonia — ${pack.label}` } } }],
     metadata: { userId, packId },
     success_url: `${APP_URL}/premium?status=success`,
     cancel_url: `${APP_URL}/premium?status=cancel`,

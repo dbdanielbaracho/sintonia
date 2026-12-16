@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { tokens, API_URL } from '../api';
+import AdminPrices from '../components/AdminPrices';
 import { api, media } from '../api';
 
 const REASON: Record<string, string> = {
@@ -67,6 +68,7 @@ export default function Admin() {
           ))}
         </>
       )}
+      <AdminPrices />
       <h3 className="section">Denúncias</h3>
       <div className="segmented">
         {[['open', 'Abertas'], ['actioned', 'Banidos'], ['dismissed', 'Arquivadas']].map(([k, l]) => (

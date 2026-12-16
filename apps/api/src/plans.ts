@@ -40,7 +40,7 @@ export const SUPERLIKES_PER_WEEK = (u: any) => (RANK[currentPlan(u)] >= RANK.gol
 export const BOOSTS_PER_MONTH = (u: any) => (RANK[currentPlan(u)] >= RANK.gold ? 1 : 0);
 export const TOP_PICKS_PER_DAY = 10;
 
-// Preços em centavos (BRL), assinatura que renova
+// Preços padrão em centavos (BRL). Os preços em uso ficam na tabela settings e são editados no painel admin.
 export const PRICES: Record<Exclude<Plan, 'free'>, Record<1 | 6 | 12, number>> = {
   plus: { 1: 1990, 6: 7990, 12: 11990 },
   gold: { 1: 3490, 6: 13990, 12: 20990 },
@@ -54,3 +54,38 @@ export const PACKS = {
   superlike_25: { label: '25 Super Likes', priceCents: 6990, boosts: 0, superlikes: 25 },
 } as const;
 export type PackId = keyof typeof PACKS;
+
+// ---------- Preços em uso (painel admin → tabela settings, com os padrões acima como reserva) ----------
+import { one, q } from './db.js';
+export type PaidPlan = Exclude<Plan, 'free'>;
+export interface PriceTable { plans: Record<PaidPlan, Record<1 | 6 | 12, number>>; packs: Record<PackId, number> }
+const defaults = (): PriceTable => ({
+  plans: JSON.parse(JSON.stringify(PRICES)),
+  packs: Object.fromEntries(Object.entries(PACKS).map(([k, v]) => [k, v.priceCents])) as Record<PackId, number>,
+});
+let cache: { at: number; table: PriceTable } | null = null;
+export async function getPrices(): Promise<PriceTable> {
+  if (cache && Date.now() - cache.at < 30_000) return cache.table;
+  const row = await one<{ value: any }>("SELECT value FROM settings WHERE key='prices'");
+  const t = defaults();
+  for (const p of ['plus', 'gold', 'platinum'] as const)
+    for (const m of [1, 6, 12] as const) {
+      const v = row?.value?.plans?.[p]?.[m];
+      if (Number.isInteger(v) && v >= 100) t.plans[p][m] = v;
+    }
+  for (const k of Object.keys(t.packs) as PackId[]) {
+    const v = row?.value?.packs?.[k];
+    if (Number.isInteger(v) && v >= 100) t.packs[k] = v;
+  }
+  cache = { at: Date.now(), table: t };
+  return t;
+}
+export async function setPrices(table: PriceTable, adminId: string) {
+  await q(
+    `INSERT INTO settings(key, value, updated_by) VALUES ('prices', $1, $2)
+     ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by`,
+    [JSON.stringify(table), adminId],
+  );
+  cache = null;
+  return getPrices();
+}
