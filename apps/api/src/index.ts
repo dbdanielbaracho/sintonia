@@ -26,7 +26,8 @@ const origins = (process.env.CORS_ORIGINS ?? '*').split(',').map((s) => s.trim()
 const corsOrigin = origins.includes('*') ? true : origins;
 
 app.set('trust proxy', 1);
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
+// COOP same-origin-allow-popups: necessário para as janelas de login do Google e do Facebook conversarem com o site.
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }, contentSecurityPolicy: false }));
 app.use(cors({ origin: corsOrigin }));
 app.post('/api/premium/webhook', ...stripeWebhook);
 app.use(express.json({ limit: '200kb' }));
