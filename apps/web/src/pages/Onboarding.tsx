@@ -6,6 +6,7 @@ import { api, GENDER_LABEL, GOALS, type Gender, type Goal, type Me } from '../ap
 import PhotoManager from '../components/PhotoManager';
 import { INTEREST_OPTIONS, detectLocation } from '../components/ProfileFields';
 import { EmailVerify, PhoneVerify } from './Auth';
+import CityFallback from '../components/CityFallback';
 
 const ORDER = ['phone', 'email', 'rules', 'name', 'birthdate', 'gender', 'showMe', 'goal', 'distance', 'interests', 'photos', 'location'] as const;
 type Step = (typeof ORDER)[number];
@@ -204,6 +205,7 @@ export default function Onboarding() {
             catch (e: any) { setError(e.message); }
             finally { setBusy(false); }
           }}>Permitir</button>
+          {error && <CityFallback onDone={setMe} />}
         </>
       )}
 
