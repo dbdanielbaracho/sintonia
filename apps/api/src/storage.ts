@@ -10,7 +10,7 @@ const s3 = bucket
   ? new S3Client({
       region: process.env.BUCKET_REGION ?? process.env.REGION ?? 'auto',
       endpoint: process.env.BUCKET_ENDPOINT ?? process.env.ENDPOINT,
-      forcePathStyle: true,
+      forcePathStyle: process.env.BUCKET_FORCE_PATH_STYLE === 'true',
       credentials: {
         accessKeyId: process.env.BUCKET_ACCESS_KEY_ID ?? process.env.ACCESS_KEY_ID ?? '',
         secretAccessKey: process.env.BUCKET_SECRET_ACCESS_KEY ?? process.env.SECRET_ACCESS_KEY ?? '',
