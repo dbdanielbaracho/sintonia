@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { SessionProvider, useSession } from './session';
 import Auth, { ResetPassword } from './pages/Auth';
-import { Terms, Privacy } from './pages/Legal';
+import { Terms, Privacy, DataDeletion } from './pages/Legal';
 import Onboarding from './pages/Onboarding';
 import Discover from './pages/Discover';
 import Likes from './pages/Likes';
@@ -24,6 +24,7 @@ function Shell() {
   const loc = useLocation();
   if (loc.pathname === '/termos') return <Terms />;
   if (loc.pathname === '/privacidade') return <Privacy />;
+  if (loc.pathname === '/excluir-dados') return <DataDeletion />;
   if (loc.pathname === '/redefinir-senha') return <ResetPassword />;
   if (loading) return <div className="center-screen"><div className="logo-pulse">💞</div></div>;
   if (!me) return <Auth />;

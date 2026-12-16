@@ -58,8 +58,10 @@ export function Privacy() {
       <p>Esta política explica como tratamos seus dados pessoais, em conformidade com a Lei Geral de Proteção de Dados (Lei 13.709/2018 — LGPD).</p>
       <h3>1. Dados que coletamos</h3>
       <ul>
-        <li><b>Cadastro:</b> nome, e-mail, data de nascimento, gênero e senha (guardada criptografada). Se entrar com Google ou Apple, recebemos o identificador e o e-mail dessas contas.</li>
-        <li><b>Perfil:</b> fotos, bio, profissão, escola, cidade, interesses e preferências de busca.</li>
+        <li><b>Cadastro:</b> número de celular (confirmado por SMS), e-mail (confirmado por código), nome, data de nascimento e gênero. Se entrar com Google, Apple ou Facebook, recebemos dessas contas apenas o identificador, o nome e o e-mail — nada de amigos, publicações ou fotos do Facebook.</li>
+        <li><b>Perfil:</b> fotos, bio, profissão, escola, cidade, interesses, perguntas e respostas, informações de estilo de vida, altura, música preferida e preferências de busca.</li>
+        <li><b>Verificação do perfil:</b> se você pedir o selo de verificado, a selfie enviada é comparada com suas fotos (podemos usar o serviço de reconhecimento facial da Amazon Web Services) e fica guardada de forma privada, só para essa análise.</li>
+        <li><b>Contatos bloqueados:</b> se você usar "bloquear contatos", seu celular transforma cada número em um código irreversível (hash) antes de enviar; não recebemos nem guardamos os números.</li>
         <li><b>Localização aproximada:</b> usada para mostrar pessoas próximas. Outras pessoas veem só a distância arredondada, nunca sua posição.</li>
         <li><b>Uso:</b> curtidas, matches, mensagens, denúncias, bloqueios e data do último acesso.</li>
         <li><b>Pagamento:</b> processado pelo Stripe. Não armazenamos dados de cartão.</li>
@@ -69,14 +71,36 @@ export function Privacy() {
       <h3>3. Para que usamos</h3>
       <p>Mostrar perfis compatíveis, permitir matches e conversas, enviar notificações, garantir segurança (moderação de fotos, análise de denúncias e prevenção de fraude), processar o Premium e cumprir obrigações legais. Não vendemos seus dados.</p>
       <h3>4. Com quem compartilhamos</h3>
-      <p>Seu perfil é exibido a outras pessoas usuárias. Usamos fornecedores que processam dados em nosso nome: hospedagem e armazenamento (Railway), e-mail (Resend), pagamentos (Stripe), moderação de imagens (Sightengine), notificações (Expo) e login (Google e Apple). Alguns ficam fora do Brasil, com as garantias previstas na LGPD. Também podemos compartilhar dados com autoridades quando a lei exigir.</p>
+      <p>Seu perfil é exibido a outras pessoas usuárias. Usamos fornecedores que processam dados em nosso nome: hospedagem e armazenamento (Railway), e-mail (Resend), SMS (Twilio), pagamentos (Stripe), moderação de imagens (Sightengine), verificação de selfie (Amazon Web Services), notificações (Expo), GIFs (Tenor/Giphy), músicas (Spotify) e login (Google, Apple e Facebook). Alguns ficam fora do Brasil, com as garantias previstas na LGPD. Também podemos compartilhar dados com autoridades quando a lei exigir.</p>
       <h3>5. Por quanto tempo</h3>
       <p>Enquanto sua conta existir. Ao excluir a conta, apagamos perfil, fotos, matches e mensagens imediatamente, exceto registros que a lei nos obriga a guardar (como registros de acesso por 6 meses, pelo Marco Civil da Internet).</p>
       <h3>6. Seus direitos</h3>
       <p>Você pode confirmar o tratamento, acessar, corrigir, pedir portabilidade ou exclusão dos seus dados e revogar o consentimento. Boa parte disso está no próprio app (editar perfil, excluir conta). Para o restante, escreva para <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a>, contato do nosso Encarregado de Dados. Você também pode reclamar à ANPD.</p>
       <h3>7. Segurança</h3>
-      <p>Usamos conexão criptografada (HTTPS), senhas com hash, controle de acesso e armazenamento privado de fotos. Nenhum sistema é 100% seguro; em caso de incidente relevante, avisaremos você e a ANPD.</p>
-      <p><Link to="/termos">Leia também os Termos de Uso.</Link></p>
+      <p>Usamos conexão criptografada (HTTPS), login sem senha por códigos de uso único, controle de acesso e armazenamento privado de fotos. Nenhum sistema é 100% seguro; em caso de incidente relevante, avisaremos você e a ANPD.</p>
+      <p><Link to="/excluir-dados">Como excluir seus dados.</Link> <Link to="/termos">Leia também os Termos de Uso.</Link></p>
+    </Shell>
+  );
+}
+
+// Página exigida pelo Facebook/Apple/Google: como a pessoa apaga a conta e os dados.
+export function DataDeletion() {
+  const LEGAL = useLegal();
+  return (
+    <Shell title="Como excluir sua conta e seus dados">
+      <p>Você pode apagar sua conta do Sintonia a qualquer momento, inclusive se entrou com Facebook, Google ou Apple.</p>
+      <h3>Pelo app ou pelo site</h3>
+      <ol>
+        <li>Entre no Sintonia (<a href="https://sintonia.predibeacon.com">sintonia.predibeacon.com</a> ou o app).</li>
+        <li>Vá em <b>Perfil → Configurações</b>.</li>
+        <li>No fim da página, toque em <b>Excluir conta</b>, digite <b>EXCLUIR</b> e confirme.</li>
+      </ol>
+      <p>Na hora, apagamos seu perfil, fotos, selfies de verificação, curtidas, matches, mensagens e contatos bloqueados. Se você tiver assinatura, cancele antes em Configurações → Gerenciar assinatura.</p>
+      <h3>Sem acesso à conta</h3>
+      <p>Escreva para <a href={`mailto:${LEGAL.email}?subject=Excluir%20minha%20conta%20do%20Sintonia`}>{LEGAL.email}</a> com o assunto "Excluir minha conta", informando o celular ou e-mail da conta. Confirmamos que é você e apagamos tudo em até 15 dias.</p>
+      <h3>Entrou com o Facebook?</h3>
+      <p>Você também pode remover o Sintonia em Facebook → Configurações → Apps e sites. Isso tira nosso acesso ao seu login do Facebook; para apagar os dados do Sintonia, use um dos caminhos acima.</p>
+      <p className="muted">Guardamos apenas o que a lei obriga, como registros de acesso por 6 meses (Marco Civil da Internet).</p>
     </Shell>
   );
 }
