@@ -17,7 +17,7 @@ export const config = {
   appleClientIds: list(process.env.APPLE_CLIENT_IDS),
   moderation: !!(process.env.SIGHTENGINE_USER && process.env.SIGHTENGINE_SECRET),
   facebookAppId: process.env.FACEBOOK_APP_ID ?? '',
-  facebook: !!(process.env.FACEBOOK_APP_ID && process.env.FACEBOOK_APP_SECRET),
+  facebook: !!process.env.FACEBOOK_APP_ID,
   sms: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_VERIFY_SERVICE_SID),
 };
 
@@ -122,16 +122,15 @@ export async function verifyFacebook(input: { accessToken?: string; idToken?: st
       return { provider: 'facebook', sub: String(payload.sub), email: payload.email ? String(payload.email).toLowerCase() : null, name: (payload.given_name as string) ?? (payload.name as string) ?? null };
     }
     const token = input.accessToken!;
-    const secret = (process.env.FACEBOOK_APP_SECRET ?? '').trim();
-    const appToken = `${appId}|${secret}`;
-    const dbg: any = await (await fetch(`${GRAPH}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(appToken)}`)).json();
-    if (dbg.error) throw new Error(`debug_token: ${dbg.error.message} (código ${dbg.error.code})`);
-    if (!dbg.data?.is_valid) throw new Error(`token inválido: ${dbg.data?.error?.message ?? 'sem detalhe'}`);
-    if (String(dbg.data.app_id) !== appId) throw new Error(`token de outro app (${dbg.data.app_id})`);
-    const proof = crypto.createHmac('sha256', secret).update(token).digest('hex');
-    const me: any = await (await fetch(`${GRAPH}/me?fields=id,first_name,email&access_token=${encodeURIComponent(token)}&appsecret_proof=${proof}`)).json();
+    // Sem precisar da Chave Secreta: o próprio token diz a qual app pertence (/app) e de quem é (/me).
+    const [app, me]: any[] = await Promise.all([
+      fetch(`${GRAPH}/app?fields=id&access_token=${encodeURIComponent(token)}`).then((r) => r.json()),
+      fetch(`${GRAPH}/me?fields=id,first_name,email&access_token=${encodeURIComponent(token)}`).then((r) => r.json()),
+    ]);
+    if (app.error) throw new Error(`/app: ${app.error.message} (código ${app.error.code})`);
+    if (String(app.id) !== appId) throw new Error(`token de outro app (${app.id})`);
     if (me.error) throw new Error(`/me: ${me.error.message} (código ${me.error.code})`);
-    if (!me.id || String(me.id) !== String(dbg.data.user_id)) throw new Error('usuário do token não confere');
+    if (!me.id) throw new Error('sem usuário');
     return { provider: 'facebook', sub: String(me.id), email: me.email ? String(me.email).toLowerCase() : null, name: me.first_name ?? null };
   } catch (e) {
     console.warn('[facebook] login recusado:', (e as Error).message);
