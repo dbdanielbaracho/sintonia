@@ -25,7 +25,7 @@ function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: st
   const cb = useRef(onToken);
   cb.current = onToken;
   useEffect(() => {
-    (window.google?.accounts ? Promise.resolve() : loadScript('https://accounts.google.com/gsi/client')).then(() => {
+    (window.google?.accounts ? Promise.resolve() : loadScript('https://accounts.google.com/gsi/client?hl=pt-BR')).then(() => {
       window.google.accounts.id.initialize({ client_id: clientId, callback: (r: any) => cb.current(r.credential) });
       if (el.current) window.google.accounts.id.renderButton(el.current, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: 'pt-BR', width: 320 });
     }).catch(() => {});
