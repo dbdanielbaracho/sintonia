@@ -118,9 +118,9 @@ export default function ProfilePage() {
           <h4>Conta</h4>
           {me.plan !== 'free' && me.hasSubscription && <button className="btn btn-outline" onClick={portal}>Gerenciar assinatura</button>}
           <Link className="btn btn-gold" to="/premium">{me.plan === 'free' ? 'Conhecer Plus, Gold e Platinum' : 'Ver planos'}</Link>
-          {me.phone && <p className="muted small">📱 {me.phone}</p>}
+          {me.phone && <p className="muted small">Celular: {me.phone}</p>}
           <div className="row between">
-            <span className="muted small">✉️ {me.email ? `${me.email}${me.emailVerified ? ' · confirmado' : ''}` : 'Nenhum e-mail'}</span>
+            <span className="muted small">E-mail: {me.email ? `${me.email}${me.emailVerified ? " ✓ confirmado" : ""}` : "nenhum"}</span>
             <button className="link inline" onClick={() => setEmailEdit(true)}>{me.email ? 'Alterar' : 'Adicionar'}</button>
           </div>
 
