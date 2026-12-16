@@ -11,10 +11,11 @@ import { useSession } from '@/lib/session';
 import { api, WEB_URL } from '@/lib/api';
 import { Btn, Field } from '@/components/ui';
 import PhoneVerify from '@/components/PhoneVerify';
+import EmailVerify from '@/components/EmailVerify';
 import { C, GRAD, s } from '@/lib/theme';
 
-type Mode = 'welcome' | 'phone' | 'email' | 'forgot';
-interface AuthConfig { phone: boolean; google: { clientId: string } | null; apple: boolean; facebook: { appId: string } | null; passwordReset: boolean }
+type Mode = 'welcome' | 'phone' | 'email' | 'forgot' | 'trouble';
+interface AuthConfig { phone: boolean; google: { clientId: string } | null; apple: boolean; facebook: { appId: string } | null; email: boolean; emailCode: boolean; passwordReset: boolean }
 const extra = (Constants.expoConfig?.extra ?? {}) as any;
 
 // Google Sign-In nativo (só em build nativo, não no Expo Go nem na web)
@@ -126,8 +127,9 @@ export default function Auth() {
         {showGoogle && pill('logo-google', 'Continuar com Google', withGoogle)}
         {showFacebook && pill('logo-facebook', 'Continuar com Facebook', withFacebook, '#1877f2', '#fff')}
         {cfg?.phone && pill('chatbubble-ellipses', 'Continuar com número de celular', () => go('phone'))}
-        {pill('mail', 'Continuar com e-mail', () => go('email'), cfg?.phone ? 'transparent' : '#fff', cfg?.phone ? '#fff' : C.fg)}
+        {cfg?.email && pill('mail', 'E-mail e senha (ambiente de testes)', () => go('email'), 'transparent', '#fff')}
         {!!error && <Text style={{ color: '#fff', backgroundColor: 'rgba(0,0,0,.25)', padding: 8, borderRadius: 10, marginTop: 10 }}>{error}</Text>}
+        {cfg?.emailCode && <Text style={{ color: '#fff', textAlign: 'center', textDecorationLine: 'underline', marginTop: 16, fontWeight: '600' }} onPress={() => go('trouble')}>Problemas para entrar?</Text>}
       </LinearGradient>
     );
 
@@ -137,6 +139,8 @@ export default function Auth() {
         <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
           <Text style={[s.link, { textAlign: 'left', paddingHorizontal: 0 }]} onPress={() => go(mode === 'forgot' ? 'email' : 'welcome')}>← Voltar</Text>
           {mode === 'phone' && <PhoneVerify startPath="/auth/phone/start" verifyPath="/auth/phone/verify" onDone={acceptSession} />}
+          {mode === 'trouble' && <EmailVerify login startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
+            title="Entrar com e-mail" hint="Digite o e-mail da sua conta. Vamos mandar um código para você entrar — sem senha." />}
           {(mode === 'email' || mode === 'forgot') && (
             <>
               {mode === 'email' ? (

@@ -1,5 +1,5 @@
-// Cadastro e login no estilo Tinder: a conta nasce com o método escolhido (celular por SMS, Google, Apple,
-// Facebook ou e-mail) e o perfil (regras, nome, aniversário, gênero, quem quer ver, fotos, localização)
+// Cadastro e login iguais ao Tinder: a conta nasce pelo celular (SMS), Google, Apple ou Facebook — sem senha.
+// O e-mail é confirmado por código e serve para entrar num aparelho novo ("Problemas para entrar?"). O perfil (regras, nome, aniversário, gênero, quem quer ver, fotos, localização)
 // é preenchido no passo a passo seguinte, em /api/me.
 import crypto from 'node:crypto';
 import { Router } from 'express';
@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { one, q } from '../db.js';
 import { HttpError, parse, issueTokens, rotateRefresh, revokeRefresh } from '../lib.js';
 import { meProfile } from '../profiles.js';
+import { sendEmailCode, checkEmailCode } from '../emailCodes.js';
 import {
   config, sendEmail, sendSmsCode, checkSmsCode, PHONE_RE,
   verifyApple, verifyFacebook, verifyGoogle, type SocialIdentity,
@@ -22,6 +23,11 @@ const APP_URL = process.env.APP_URL ?? 'http://localhost:5173';
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const isAdminEmail = (email: string | null) =>
   !!email && (process.env.ADMIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).includes(email);
+
+// Login com senha não existe no Tinder. Fica só para desenvolvimento e testes automáticos.
+const PASSWORD_LOGIN = process.env.NODE_ENV !== 'production' || process.env.ALLOW_PASSWORD_LOGIN === 'true';
+const passwordOnly = (_req: any, _res: any, next: any) => (PASSWORD_LOGIN ? next() : next(new HttpError(404, 'Não encontrado')));
+export const Email = z.string().trim().toLowerCase().email('e-mail inválido').max(200);
 
 export const Phone = z.string().trim().transform((v) => v.replace(/[\s()-]/g, '')).refine((v) => PHONE_RE.test(v), 'use o formato internacional, ex.: +5511999998888');
 
@@ -39,8 +45,9 @@ r.get('/config', (_req, res) => {
     google: config.googleClientIds.length ? { clientId: config.googleClientIds[0] } : null,
     apple: config.appleClientIds.length > 0,
     facebook: config.facebook ? { appId: config.facebookAppId } : null,
-    email: true,
-    passwordReset: config.email,
+    emailCode: config.email,
+    email: PASSWORD_LOGIN,
+    passwordReset: PASSWORD_LOGIN && config.email,
   });
 });
 
@@ -63,8 +70,26 @@ r.post('/phone/verify', authLimiter, async (req, res) => {
   await session(u!.id, res, true);
 });
 
-// ---------- E-mail e senha ----------
-r.post('/register', authLimiter, async (req, res) => {
+// ---------- "Problemas para entrar?": código no e-mail (só para contas que já existem) ----------
+r.post('/email/start', emailLimiter, async (req, res) => {
+  const { email } = parse(z.object({ email: Email }), req.body);
+  if (!config.email) throw new HttpError(503, 'Envio de e-mail ainda não configurado');
+  const u = await one<{ id: string; name: string | null; banned: boolean }>('SELECT id, name, banned FROM users WHERE email=$1', [email]);
+  let devCode: string | undefined;
+  // Mesma resposta exista ou não a conta, para não revelar quem está cadastrado.
+  if (u && !u.banned) devCode = await sendEmailCode(email, u.id, 'login', u.name);
+  res.json({ ok: true, ...(devCode ? { devCode } : {}) });
+});
+
+r.post('/email/verify', authLimiter, async (req, res) => {
+  const { email, code } = parse(z.object({ email: Email, code: z.string().trim().regex(/^\d{6}$/, 'código de 6 dígitos') }), req.body);
+  const userId = await checkEmailCode(email, code, 'login');
+  await q('UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id=$1', [userId]);
+  await session(userId, res);
+});
+
+// ---------- E-mail e senha (só desenvolvimento/testes) ----------
+r.post('/register', passwordOnly, authLimiter, async (req, res) => {
   const body = parse(
     z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(8, 'mínimo de 8 caracteres').max(200) }),
     req.body,
@@ -78,7 +103,7 @@ r.post('/register', authLimiter, async (req, res) => {
   await session(u!.id, res, true);
 });
 
-r.post('/login', authLimiter, async (req, res) => {
+r.post('/login', passwordOnly, authLimiter, async (req, res) => {
   const body = parse(z.object({ email: z.string().trim().toLowerCase(), password: z.string() }), req.body);
   const u = await one<any>('SELECT id, password_hash, google_sub, apple_sub, facebook_sub, phone FROM users WHERE email=$1', [body.email]);
   if (u && !u.password_hash) {
@@ -101,7 +126,7 @@ r.post('/logout', async (req, res) => {
 });
 
 // ---------- Esqueci minha senha ----------
-r.post('/forgot-password', emailLimiter, async (req, res) => {
+r.post('/forgot-password', passwordOnly, emailLimiter, async (req, res) => {
   const { email } = parse(z.object({ email: z.string().trim().toLowerCase().email() }), req.body);
   if (!config.email) throw new HttpError(503, 'Recuperação de senha ainda não configurada');
   const u = await one<{ id: string; name: string | null; banned: boolean }>('SELECT id, name, banned FROM users WHERE email=$1', [email]);
@@ -122,7 +147,7 @@ r.post('/forgot-password', emailLimiter, async (req, res) => {
   res.json({ ok: true });
 });
 
-r.post('/reset-password', authLimiter, async (req, res) => {
+r.post('/reset-password', passwordOnly, authLimiter, async (req, res) => {
   const { token, password } = parse(z.object({ token: z.string().min(20), password: z.string().min(8, 'mínimo de 8 caracteres').max(200) }), req.body);
   const row = await one<{ user_id: string }>(
     `UPDATE password_resets SET used_at = now() WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`,
@@ -147,13 +172,13 @@ async function socialLogin(id: SocialIdentity, res: any) {
     if (same) {
       // Contas criadas com e-mail e senha não têm o e-mail confirmado; ligar automaticamente permitiria
       // que alguém "reservasse" o e-mail de outra pessoa. Nesse caso, a pessoa entra com a senha.
-      if (same.password_hash) throw new HttpError(409, 'Já existe uma conta com este e-mail. Entre com e-mail e senha.');
-      await q(`UPDATE users SET ${col}=$2 WHERE id=$1`, [same.id, id.sub]);
+      if (same.password_hash) throw new HttpError(409, 'Já existe uma conta com este e-mail. Toque em "Problemas para entrar?" e entre com o código no e-mail.');
+      await q(`UPDATE users SET ${col}=$2, email_verified_at = COALESCE(email_verified_at, now()) WHERE id=$1`, [same.id, id.sub]);
       return session(same.id, res);
     }
   }
   const u = await one<{ id: string }>(
-    `INSERT INTO users(email, name, ${col}, is_admin) VALUES ($1,$2,$3,$4) RETURNING id`,
+    `INSERT INTO users(email, email_verified_at, name, ${col}, is_admin) VALUES ($1, CASE WHEN $1::text IS NULL THEN NULL ELSE now() END, $2,$3,$4) RETURNING id`,
     [id.email, id.name?.slice(0, 40) ?? null, id.sub, isAdminEmail(id.email)],
   );
   await session(u!.id, res, true);

@@ -1,13 +1,13 @@
-// Passo a passo do cadastro, na ordem do Tinder: celular → regras da casa → nome → aniversário → gênero →
+// Passo a passo do cadastro, na ordem do Tinder: celular → e-mail → regras da casa → nome → aniversário → gênero →
 // quem você quer ver → o que procura → distância → interesses → fotos → localização.
 import { useState } from 'react';
 import { useSession } from '../session';
 import { api, GENDER_LABEL, GOALS, type Gender, type Goal, type Me } from '../api';
 import PhotoManager from '../components/PhotoManager';
 import { INTEREST_OPTIONS, detectLocation } from '../components/ProfileFields';
-import { PhoneVerify } from './Auth';
+import { EmailVerify, PhoneVerify } from './Auth';
 
-const ORDER = ['phone', 'rules', 'name', 'birthdate', 'gender', 'showMe', 'goal', 'distance', 'interests', 'photos', 'location'] as const;
+const ORDER = ['phone', 'email', 'rules', 'name', 'birthdate', 'gender', 'showMe', 'goal', 'distance', 'interests', 'photos', 'location'] as const;
 type Step = (typeof ORDER)[number];
 const OPTIONAL: Step[] = ['goal', 'distance', 'interests'];
 
@@ -64,12 +64,17 @@ export default function Onboarding() {
   return (
     <div className="onboarding">
       <div className="progress"><span style={{ width: `${Math.round(progress * 100)}%` }} /></div>
-      {idx > 0 && step !== 'phone' && step !== 'rules' && (
+      {idx > 0 && step !== 'phone' && step !== 'email' && step !== 'rules' && (
         <button className="link back" onClick={() => { let i = idx - 1; while (i > 0 && !needed(ORDER[i])) i--; setIdx(i); }}>←</button>
       )}
 
       {step === 'phone' && (
         <PhoneVerify title="Confirme seu celular" startPath="/me/phone/start" verifyPath="/me/phone/verify" onDone={(m: Me) => { setMe(m); next(m); }} />
+      )}
+
+      {step === 'email' && (
+        <EmailVerify title="Qual é o seu e-mail?" startPath="/me/email/start" verifyPath="/me/email/verify" onDone={(m: Me) => { setMe(m); next(m); }}
+          hint="Não perca o acesso à sua conta: confirme seu e-mail. Ele não aparece no perfil." />
       )}
 
       {step === 'rules' && (

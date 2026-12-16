@@ -54,6 +54,7 @@ export function publicProfile(u: any, photos: { id: string; url: string }[] = []
 export function missingSteps(u: any, photoCount: number) {
   const steps: string[] = [];
   if (config.sms && !u.phone_verified_at) steps.push('phone');
+  if (config.email && !u.email_verified_at) steps.push('email');
   if (!u.terms_accepted_at) steps.push('rules');
   if (!u.name) steps.push('name');
   if (!u.birthdate) steps.push('birthdate');
@@ -83,6 +84,7 @@ export async function meProfile(userId: string) {
   return {
     ...publicProfile(u, photos),
     email: u.email,
+    emailVerified: !!u.email_verified_at,
     birthdate: u.birthdate instanceof Date ? u.birthdate.toISOString().slice(0, 10) : u.birthdate ?? null,
     showMe: u.show_me,
     minAge: u.min_age,

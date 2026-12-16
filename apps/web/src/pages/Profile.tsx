@@ -7,6 +7,7 @@ import ProfileSheet from '../components/ProfileSheet';
 import { upsell } from '../components/Paywall';
 import { VerifiedBadge } from '../components/SwipeCard';
 import { ProfileFields, draftFrom, detectLocation, type Draft } from '../components/ProfileFields';
+import { EmailVerify } from './Auth';
 import { PromptsEditor, LifestyleEditor, AnthemEditor, VerifyFlow, extrasFrom, type Extras } from '../components/ProfileExtras';
 
 function PassportPicker({ me, setMe, flash }: { me: Me; setMe: (m: Me) => void; flash: (m: string) => void }) {
@@ -49,6 +50,7 @@ export default function ProfilePage() {
   const [verify, setVerify] = useState(false);
   const [blocked, setBlocked] = useState<Profile[]>([]);
   const [delPwd, setDelPwd] = useState('');
+  const [emailEdit, setEmailEdit] = useState(false);
 
   useEffect(() => { if (tab === 'settings') api<Profile[]>('/blocks').then(setBlocked).catch(() => {}); }, [tab]);
   if (!me) return null;
@@ -116,7 +118,11 @@ export default function ProfilePage() {
           <h4>Conta</h4>
           {me.plan !== 'free' && me.hasSubscription && <button className="btn btn-outline" onClick={portal}>Gerenciar assinatura</button>}
           <Link className="btn btn-gold" to="/premium">{me.plan === 'free' ? 'Conhecer Plus, Gold e Platinum' : 'Ver planos'}</Link>
-          <p className="muted small">{me.phone && `📱 ${me.phone} · `}{me.email && `✉️ ${me.email}`}</p>
+          {me.phone && <p className="muted small">📱 {me.phone}</p>}
+          <div className="row between">
+            <span className="muted small">✉️ {me.email ? `${me.email}${me.emailVerified ? ' · confirmado' : ''}` : 'Nenhum e-mail'}</span>
+            <button className="link inline" onClick={() => setEmailEdit(true)}>{me.email ? 'Alterar' : 'Adicionar'}</button>
+          </div>
 
           <h4>Descoberta</h4>
           <PassportPicker me={me} setMe={setMe} flash={flash} />
@@ -166,6 +172,14 @@ export default function ProfilePage() {
       {msg && <div className="toast">{msg}</div>}
       {preview && <ProfileSheet profile={me} onClose={() => setPreview(false)} />}
       {verify && <VerifyFlow onClose={() => setVerify(false)} />}
+      {emailEdit && (
+        <div className="sheet-backdrop" onClick={() => setEmailEdit(false)}>
+          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+            <EmailVerify title="Seu e-mail" hint="Vamos mandar um código para confirmar. É por ele que você entra num aparelho novo."
+              startPath="/me/email/start" verifyPath="/me/email/verify" onDone={(m: Me) => { setMe(m); setEmailEdit(false); flash('E-mail confirmado ✓'); }} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

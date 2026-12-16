@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { api, media, PLAN_COLOR, PLAN_NAME, WEB_URL, type Me, type Profile } from '@/lib/api';
 import { LinearGradient } from 'expo-linear-gradient';
+import EmailVerify from '@/components/EmailVerify';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { BlockContacts, ExtrasEditor, PassportPicker, VerifyButton, extrasFrom, type Extras } from '@/components/ProfileExtras';
 import { useSession } from '@/lib/session';
 import { Btn, PhotoGrid, ProfileForm, ProfileModal, VerifiedBadge, confirmAsync, draftFrom, getLocation, notifyMsg, upsell, type Draft } from '@/components/ui';
@@ -33,6 +35,7 @@ export default function ProfileTab() {
   const [preview, setPreview] = useState(false);
   const [blocked, setBlocked] = useState<Profile[]>([]);
   const [pwd, setPwd] = useState('');
+  const [emailEdit, setEmailEdit] = useState(false);
 
   useEffect(() => { if (tab === 'settings') api<Profile[]>('/blocks').then(setBlocked).catch(() => {}); }, [tab]);
   if (!me) return null;
@@ -111,7 +114,11 @@ export default function ProfileTab() {
           ))}
 
           <Text style={s.h4}>Conta</Text>
-          <Text style={s.muted}>{[me.phone && `📱 ${me.phone}`, me.email && `✉️ ${me.email}`].filter(Boolean).join(' · ')}</Text>
+          {!!me.phone && <Text style={s.muted}>📱 {me.phone}</Text>}
+          <View style={[s.row, { justifyContent: 'space-between' }]}>
+            <Text style={[s.muted, { flex: 1 }]}>✉️ {me.email ? `${me.email}${me.emailVerified ? ' · confirmado' : ''}` : 'Nenhum e-mail'}</Text>
+            <Text style={s.link} onPress={() => setEmailEdit(true)}>{me.email ? 'Alterar' : 'Adicionar'}</Text>
+          </View>
           <Btn title="Sair" variant="outline" onPress={logout} />
           <Text style={[s.h4, { color: C.nope }]}>Excluir conta</Text>
           <Text style={s.link} onPress={() => Linking.openURL(`${WEB_URL}/termos`)}>Termos de Uso</Text>
@@ -123,6 +130,13 @@ export default function ProfileTab() {
           }} />
         </>
       )}
+      <Modal visible={emailEdit} animationType="slide" onRequestClose={() => setEmailEdit(false)}>
+        <SafeAreaView style={[s.screen, s.pad]}>
+          <Text style={[s.link, { textAlign: 'left', paddingHorizontal: 0 }]} onPress={() => setEmailEdit(false)}>← Voltar</Text>
+          <EmailVerify title="Seu e-mail" hint="Vamos mandar um código para confirmar. É por ele que você entra num aparelho novo."
+            startPath="/me/email/start" verifyPath="/me/email/verify" onDone={(m: Me) => { setMe(m); setEmailEdit(false); notifyMsg('E-mail confirmado ✓'); }} />
+        </SafeAreaView>
+      </Modal>
       {preview && <ProfileModal profile={me} onClose={() => setPreview(false)} />}
     </ScrollView>
   );

@@ -8,8 +8,11 @@ import { HttpError } from './lib.js';
 
 const list = (v?: string) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
+// Só para desenvolvimento/testes: escreve os e-mails no log em vez de enviar (nunca em produção).
+export const EMAIL_DEV = process.env.NODE_ENV !== 'production' && process.env.EMAIL_DEV_LOG === 'true';
+
 export const config = {
-  email: !!process.env.RESEND_API_KEY,
+  email: !!process.env.RESEND_API_KEY || EMAIL_DEV,
   googleClientIds: list(process.env.GOOGLE_CLIENT_IDS),
   appleClientIds: list(process.env.APPLE_CLIENT_IDS),
   moderation: !!(process.env.SIGHTENGINE_USER && process.env.SIGHTENGINE_SECRET),
@@ -56,6 +59,7 @@ export async function checkSmsCode(phone: string, code: string): Promise<boolean
 // ---------- E-mail ----------
 export async function sendEmail(to: string, subject: string, html: string) {
   if (!config.email) throw new HttpError(503, 'Envio de e-mail ainda não configurado');
+  if (EMAIL_DEV) { console.log(`[email:dev] para ${to}: ${subject}`); return; }
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },

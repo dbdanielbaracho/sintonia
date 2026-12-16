@@ -12,7 +12,11 @@ import crypto from 'node:crypto';
 import { ALLOWED_MIME, savePhoto, deletePhoto } from '../storage.js';
 void has;
 import { moderatePhoto, sendSmsCode, checkSmsCode } from '../external.js';
-import { Phone } from './auth.js';
+import { Phone, Email } from './auth.js';
+import { sendEmailCode, checkEmailCode } from '../emailCodes.js';
+import { rateLimit } from 'express-rate-limit';
+
+const emailLimiter = rateLimit({ windowMs: 60 * 60_000, limit: 8, standardHeaders: true, legacyHeaders: false });
 
 const r = Router();
 const upload = multer({
@@ -107,6 +111,26 @@ r.put('/location', async (req, res) => {
 });
 
 // Confirmar celular por SMS (obrigatório quando o SMS está configurado, como no Tinder)
+// ---------- E-mail (o Tinder pede e confirma o e-mail depois do celular) ----------
+r.post('/email/start', emailLimiter, async (req, res) => {
+  const { email } = parse(z.object({ email: Email }), req.body);
+  const other = await one('SELECT 1 FROM users WHERE email=$1 AND id<>$2', [email, uid(req)]);
+  if (other) throw new HttpError(409, 'Este e-mail já está em outra conta.');
+  const me = await one<{ name: string | null }>('SELECT name FROM users WHERE id=$1', [uid(req)]);
+  const devCode = await sendEmailCode(email, uid(req), 'verify', me?.name);
+  res.json({ ok: true, ...(devCode ? { devCode } : {}) });
+});
+
+r.post('/email/verify', async (req, res) => {
+  const { email, code } = parse(z.object({ email: Email, code: z.string().trim().regex(/^\d{6}$/, 'código de 6 dígitos') }), req.body);
+  const owner = await checkEmailCode(email, code, 'verify');
+  if (owner !== uid(req)) throw new HttpError(400, 'Código incorreto');
+  if (await one('SELECT 1 FROM users WHERE email=$1 AND id<>$2', [email, uid(req)])) throw new HttpError(409, 'Este e-mail já está em outra conta.');
+  await q('UPDATE users SET email=$2, email_verified_at=now() WHERE id=$1', [uid(req), email]);
+  await recomputeOnboarded(uid(req));
+  res.json(await meProfile(uid(req)));
+});
+
 r.post('/phone/start', async (req, res) => {
   const { phone } = parse(z.object({ phone: Phone }), req.body);
   const other = await one('SELECT 1 FROM users WHERE phone=$1 AND id<>$2', [phone, uid(req)]);

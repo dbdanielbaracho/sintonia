@@ -1,13 +1,13 @@
-// Entrada no estilo Tinder: Google, Facebook ou número de celular (e e-mail como alternativa).
-// A conta é criada na hora; o perfil é preenchido depois, no passo a passo (Onboarding).
+// Entrada igual ao Tinder: Google, Facebook, Apple ou número de celular — sem senha.
+// "Problemas para entrar?" manda um código para o e-mail da conta. O perfil é preenchido depois (Onboarding).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../session';
 import { api } from '../api';
 
-type Mode = 'welcome' | 'phone' | 'code' | 'email' | 'forgot';
+type Mode = 'welcome' | 'phone' | 'code' | 'email' | 'forgot' | 'trouble';
 export interface AuthConfig {
-  phone: boolean; google: { clientId: string } | null; apple: boolean; facebook: { appId: string } | null; email: boolean; passwordReset: boolean;
+  phone: boolean; google: { clientId: string } | null; apple: boolean; facebook: { appId: string } | null; email: boolean; emailCode: boolean; passwordReset: boolean;
 }
 
 declare global { interface Window { google?: any; FB?: any; fbAsyncInit?: () => void } }
@@ -99,6 +99,44 @@ export function PhoneVerify({ startPath, verifyPath, onDone, title }: { startPat
   );
 }
 
+// E-mail + código de 6 dígitos: "Problemas para entrar?" e o passo "Qual é o seu e-mail?" do cadastro
+export function EmailVerify({ startPath, verifyPath, onDone, title, hint, login }: { startPath: string; verifyPath: string; onDone: (d: any) => void; title: string; hint: string; login?: boolean }) {
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(0);
+  useEffect(() => { if (wait > 0) { const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); } }, [wait]);
+  const run = async (fn: () => Promise<void>) => { setError(''); setBusy(true); try { await fn(); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  const send = () => run(async () => { await api(startPath, { body: { email: email.trim() } }); setCode(''); setWait(30); setStep('code'); });
+
+  if (step === 'email')
+    return (
+      <>
+        <h2>{title}</h2>
+        <p className="muted">{hint}</p>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <input required type="email" autoComplete="email" placeholder="seu@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+          {error && <p className="error">{error}</p>}
+          <button className="btn btn-primary" disabled={busy || !email.includes('@')}>{busy ? 'Enviando…' : 'Enviar código'}</button>
+        </form>
+      </>
+    );
+  return (
+    <>
+      <h2>Digite o código</h2>
+      <p className="muted">{login ? `Se houver uma conta com ${email.trim()}, enviamos` : `Enviamos para ${email.trim()}`} um código de 6 dígitos. Confira também o spam. <button className="link inline" onClick={() => setStep('email')}>Trocar e-mail</button></p>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); run(async () => onDone(await api(verifyPath, { body: { email: email.trim(), code } }))); }}>
+        <input className="otp" required inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="••••••" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+        {error && <p className="error">{error}</p>}
+        <button className="btn btn-primary" disabled={busy || code.length < 6}>{busy ? 'Confirmando…' : 'Continuar'}</button>
+      </form>
+      <button className="link" disabled={wait > 0 || busy} onClick={send}>{wait > 0 ? `Reenviar código em ${wait}s` : 'Reenviar código'}</button>
+    </>
+  );
+}
+
 export default function Auth() {
   const { login, register, acceptSession } = useSession();
   const [mode, setMode] = useState<Mode>('welcome');
@@ -163,9 +201,9 @@ export default function Auth() {
           {cfg?.google && <GoogleButton clientId={cfg.google.clientId} onToken={onGoogle} />}
           {cfg?.facebook && <button className="btn btn-facebook" disabled={busy} onClick={onFacebook}><FbIcon /> Continuar com Facebook</button>}
           {cfg?.phone && <button className="btn btn-white" onClick={() => go('phone')}>📱 Continuar com número de celular</button>}
-          <button className={cfg?.phone ? 'btn btn-ghost-light' : 'btn btn-white'} onClick={() => go('email')}>✉️ Continuar com e-mail</button>
+          {cfg?.email && <button className="btn btn-ghost-light" onClick={() => go('email')}>✉️ E-mail e senha (ambiente de testes)</button>}
           {error && <p className="error light">{error}</p>}
-          <small className="muted-light">Use sempre o mesmo método com que você criou a conta.</small>
+          {cfg?.emailCode && <button className="link light" onClick={() => go('trouble')}>Problemas para entrar?</button>}
         </div>
       </div>
     );
@@ -174,6 +212,10 @@ export default function Auth() {
     <div className="auth">
       <button className="link back" onClick={() => go(mode === 'forgot' ? 'email' : 'welcome')}>← Voltar</button>
       {mode === 'phone' && <PhoneVerify startPath="/auth/phone/start" verifyPath="/auth/phone/verify" onDone={acceptSession} />}
+      {mode === 'trouble' && (
+        <EmailVerify login startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
+          title="Entrar com e-mail" hint="Digite o e-mail da sua conta. Vamos mandar um código para você entrar — sem senha." />
+      )}
       {(mode === 'email' || mode === 'forgot') && (
         <>
           {mode === 'email' ? (

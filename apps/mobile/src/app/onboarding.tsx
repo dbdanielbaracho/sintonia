@@ -7,9 +7,10 @@ import { useSession } from '@/lib/session';
 import { api, GENDER_LABEL, GOALS, type Gender, type Goal, type Me } from '@/lib/api';
 import { Btn, Chip, INTERESTS, PhotoGrid, getLocation } from '@/components/ui';
 import PhoneVerify from '@/components/PhoneVerify';
+import EmailVerify from '@/components/EmailVerify';
 import { C, s } from '@/lib/theme';
 
-const ORDER = ['phone', 'rules', 'name', 'birthdate', 'gender', 'showMe', 'goal', 'distance', 'interests', 'photos', 'location'] as const;
+const ORDER = ['phone', 'email', 'rules', 'name', 'birthdate', 'gender', 'showMe', 'goal', 'distance', 'interests', 'photos', 'location'] as const;
 type Step = (typeof ORDER)[number];
 const OPTIONAL: Step[] = ['goal', 'distance', 'interests'];
 const RULES = [
@@ -84,9 +85,12 @@ export default function Onboarding() {
           <View style={{ height: 4, backgroundColor: C.line, borderRadius: 2, marginBottom: 14, overflow: 'hidden' }}>
             <View style={{ height: 4, width: `${Math.round(progress * 100)}%`, backgroundColor: C.g2 }} />
           </View>
-          {idx > 0 && step !== 'phone' && step !== 'rules' && <Text style={[s.link, { textAlign: 'left', paddingHorizontal: 0 }]} onPress={back}>←</Text>}
+          {idx > 0 && step !== 'phone' && step !== 'email' && step !== 'rules' && <Text style={[s.link, { textAlign: 'left', paddingHorizontal: 0 }]} onPress={back}>←</Text>}
 
           {step === 'phone' && <PhoneVerify title="Confirme seu celular" startPath="/me/phone/start" verifyPath="/me/phone/verify" onDone={(m: Me) => { setMe(m); next(m); }} />}
+
+          {step === 'email' && <EmailVerify title="Qual é o seu e-mail?" startPath="/me/email/start" verifyPath="/me/email/verify" onDone={(m: Me) => { setMe(m); next(m); }}
+            hint="Não perca o acesso à sua conta: confirme seu e-mail. Ele não aparece no perfil." />}
 
           {step === 'rules' && (
             <>

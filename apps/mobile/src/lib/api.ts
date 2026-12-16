@@ -15,7 +15,7 @@ export interface Profile {
   anthem: Anthem | null; verified: boolean; note?: string | null; reason?: string; distanceKm: number | null; recentlyActive: boolean; superlikedYou?: boolean;
 }
 export interface Me extends Profile {
-  email: string; birthdate: string; showMe: Gender[]; minAge: number; maxAge: number; maxDistanceKm: number;
+  email: string | null; emailVerified: boolean; birthdate: string; showMe: Gender[]; minAge: number; maxAge: number; maxDistanceKm: number;
   discoverable: boolean; onboarded: boolean; hasLocation: boolean; isPremium: boolean; premiumUntil: string | null;
   boostUntil: string | null; isAdmin: boolean; hasPassword: boolean; loginMethods: string[];
   phone: string | null; phoneVerified: boolean; termsAccepted: boolean; missingSteps: string[]; minPhotos: number;

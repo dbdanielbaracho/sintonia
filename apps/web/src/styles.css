@@ -380,3 +380,5 @@ select { font: inherit; width: 100%; padding: 10px 12px; border: 1.5px solid var
 .call-btn.ok { background: var(--like); }
 .call-btn.off { background: #fff; }
 .bubble.mine.gif { background: transparent; }
+
+.link.light { color: #fff; text-decoration: underline; margin-top: 6px; }
