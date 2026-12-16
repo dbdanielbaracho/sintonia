@@ -59,8 +59,8 @@
       "typedRoutes": false
     },
     "extra": {
-      "apiUrl": "https://sintonia-production-ba24cf01.up.railway.app",
-      "webUrl": "https://sintonia-production-ba24cf01.up.railway.app"
+      "apiUrl": "https://sintonia.predibeacon.com",
+      "webUrl": "https://sintonia.predibeacon.com"
     }
   }
 }

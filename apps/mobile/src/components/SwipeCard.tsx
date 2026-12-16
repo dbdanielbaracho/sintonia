@@ -75,6 +75,7 @@ const SwipeCard = forwardRef<SwipeCardHandle, { profile: Profile; top: boolean; 
     );
   },
 );
+SwipeCard.displayName = 'SwipeCard';
 export default SwipeCard;
 
 const st = StyleSheet.create({

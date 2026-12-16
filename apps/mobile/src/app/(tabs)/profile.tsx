@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
-import { Linking } from 'react-native';
 import { api, media, WEB_URL, type Me, type Profile } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { Btn, PhotoGrid, ProfileForm, ProfileModal, confirmAsync, draftFrom, getLocation, notifyMsg, type Draft } from '@/components/ui';

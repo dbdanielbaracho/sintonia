@@ -51,7 +51,7 @@ Abra no celular com um development build (`npx expo run:android` / `run:ios`, ou
 
 ## Produção
 
-Site e API no ar: **https://sintonia-production-ba24cf01.up.railway.app** (Railway, projeto `sintonia`: serviço `sintonia`, banco `Postgres`, bucket `fotos`). Cada push na branch `main` faz deploy automático e as migrações rodam sozinhas.
+Site e API no ar: **https://sintonia.predibeacon.com** (subdomínio de teste; também responde em sintonia-production-ba24cf01.up.railway.app. Railway, projeto `sintonia`: serviço `sintonia`, banco `Postgres`, bucket `fotos`). Cada push na branch `main` faz deploy automático e as migrações rodam sozinhas.
 
 ### Chaves que você precisa criar e colar no Railway (serviço `sintonia` → Variables)
 

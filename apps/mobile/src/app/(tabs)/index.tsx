@@ -25,6 +25,7 @@ export default function Discover() {
     } catch (e: any) { notifyMsg(e.message); }
     finally { setLoading(false); }
   }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- carregamento inicial da pilha
   useEffect(() => { load(); }, [load]);
 
   const onSwipe = async (p: Profile, action: SwipeAction) => {
