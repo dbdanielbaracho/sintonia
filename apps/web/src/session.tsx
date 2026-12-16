@@ -80,6 +80,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await api('/auth/logout', { body: { refreshToken: tokens.refresh } }).catch(() => {});
     tokens.clear();
     setMe(null);
+    window.history.replaceState(null, '', '/'); // volta para a tela inicial
   };
 
   return (
