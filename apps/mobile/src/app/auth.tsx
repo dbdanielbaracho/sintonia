@@ -11,7 +11,7 @@ import { Btn, Chip, Field } from '@/components/ui';
 import { C, GRAD, s } from '@/lib/theme';
 
 type Mode = 'welcome' | 'login' | 'register' | 'forgot' | 'social';
-interface AuthConfig { google: { clientId: string } | null; apple: boolean; passwordReset: boolean }
+interface AuthConfig { google: { clientId: string } | null; apple: boolean; facebook: { appId: string } | null; passwordReset: boolean }
 
 const extra = (Constants.expoConfig?.extra ?? {}) as any;
 
@@ -23,6 +23,19 @@ async function googleIdToken(): Promise<string | null> {
   if (Platform.OS === 'android') await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
   const r = await GoogleSignin.signIn();
   return isSuccessResponse(r) ? r.data.idToken : null;
+}
+
+// Facebook: no iOS usa o "Limited Login" (token OIDC); no Android, o access token.
+async function facebookToken(): Promise<{ token: string; kind: 'access' | 'id' } | null> {
+  const { LoginManager, AccessToken, AuthenticationToken } = await import('react-native-fbsdk-next');
+  const r = await LoginManager.logInWithPermissions(['public_profile', 'email'], 'limited');
+  if (r.isCancelled) return null;
+  if (Platform.OS === 'ios') {
+    const t = await AuthenticationToken.getAuthenticationTokenIOS();
+    return t?.authenticationToken ? { token: t.authenticationToken, kind: 'id' } : null;
+  }
+  const t = await AccessToken.getCurrentAccessToken();
+  return t?.accessToken ? { token: t.accessToken, kind: 'access' } : null;
 }
 
 export default function Auth() {
@@ -63,6 +76,11 @@ export default function Auth() {
     if (token) afterSocial(await social('google', token));
   });
 
+  const withFacebook = () => run(async () => {
+    const t = await facebookToken();
+    if (t) afterSocial(await social('facebook', t.token, null, t.kind));
+  });
+
   const toIso = (v: string) => {
     const m = v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
     if (!m) throw new Error('Data de nascimento no formato DD/MM/AAAA');
@@ -86,6 +104,7 @@ export default function Auth() {
 
   const showGoogle = !!cfg?.google && Platform.OS !== 'web' && !!(extra.googleWebClientId || extra.googleIosClientId);
   const showApple = !!cfg?.apple && appleOk;
+  const showFacebook = !!cfg?.facebook && Platform.OS !== 'web' && !!extra.facebookEnabled;
 
   if (mode === 'welcome')
     return (
@@ -105,6 +124,11 @@ export default function Auth() {
         {showGoogle && (
           <Pressable style={[s.btn, { backgroundColor: '#fff', flexDirection: 'row', gap: 8 }]} onPress={withGoogle} disabled={busy}>
             <Ionicons name="logo-google" size={18} color={C.fg} /><Text style={[s.btnText, { color: C.fg }]}>Continuar com Google</Text>
+          </Pressable>
+        )}
+        {showFacebook && (
+          <Pressable style={[s.btn, { backgroundColor: '#1877f2', flexDirection: 'row', gap: 8 }]} onPress={withFacebook} disabled={busy}>
+            <Ionicons name="logo-facebook" size={18} color="#fff" /><Text style={s.btnText}>Continuar com Facebook</Text>
           </Pressable>
         )}
         <Pressable style={[s.btn, { backgroundColor: '#fff' }]} onPress={() => setMode('register')}><Text style={[s.btnText, { color: C.g2 }]}>Criar conta com e-mail</Text></Pressable>

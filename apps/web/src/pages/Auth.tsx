@@ -4,9 +4,35 @@ import { useSession } from '../session';
 import { api, GENDER_LABEL, type Gender } from '../api';
 
 type Mode = 'welcome' | 'login' | 'register' | 'forgot' | 'social';
-interface AuthConfig { google: { clientId: string } | null; apple: boolean; passwordReset: boolean }
+interface AuthConfig { google: { clientId: string } | null; apple: boolean; facebook: { appId: string } | null; passwordReset: boolean }
 
-declare global { interface Window { google?: any } }
+declare global { interface Window { google?: any; FB?: any; fbAsyncInit?: () => void } }
+
+function loadFacebook(appId: string): Promise<void> {
+  if (window.FB) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    window.fbAsyncInit = () => { window.FB.init({ appId, version: 'v26.0', cookie: false, xfbml: false }); resolve(); };
+    const s = document.createElement('script');
+    s.src = 'https://connect.facebook.net/pt_BR/sdk.js';
+    s.async = true;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+
+function FacebookButton({ appId, onToken, light }: { appId: string; onToken: (t: string) => void; light?: boolean }) {
+  useEffect(() => { loadFacebook(appId).catch(() => {}); }, [appId]);
+  const click = async () => {
+    await loadFacebook(appId);
+    window.FB.login((r: any) => { if (r.authResponse?.accessToken) onToken(r.authResponse.accessToken); }, { scope: 'public_profile,email' });
+  };
+  return (
+    <button type="button" className={light ? 'btn btn-facebook' : 'btn btn-facebook'} onClick={click}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 22 12z"/></svg>
+      Continuar com Facebook
+    </button>
+  );
+}
 
 function loadGoogle(): Promise<void> {
   if (window.google?.accounts) return Promise.resolve();
@@ -73,6 +99,11 @@ export default function Auth() {
     try { await fn(); } catch (err: any) { setError(err.message); } finally { setBusy(false); }
   };
 
+  const onFacebook = (token: string) => run(async () => {
+    const r = await social('facebook', token);
+    if (r) { setSignupToken(r.signupToken); setForm((f) => ({ ...f, name: r.suggestedName ?? f.name })); setMode('social'); }
+  });
+
   const onGoogle = (token: string) => run(async () => {
     const r = await social('google', token);
     if (r) { setSignupToken(r.signupToken); setForm((f) => ({ ...f, name: r.suggestedName ?? f.name })); setMode('social'); }
@@ -103,6 +134,7 @@ export default function Auth() {
           <h1>sintonia</h1>
           <p>Deslize, dê match e converse com pessoas perto de você.</p>
           {cfg?.google && <GoogleButton clientId={cfg.google.clientId} onToken={onGoogle} />}
+          {cfg?.facebook && <FacebookButton appId={cfg.facebook.appId} onToken={onFacebook} light />}
           <button className="btn btn-primary" onClick={() => setMode('register')}>Criar conta com e-mail</button>
           <button className="btn btn-ghost-light" onClick={() => setMode('login')}>Já tenho conta</button>
           {error && <p className="error light">{error}</p>}
@@ -147,6 +179,7 @@ export default function Auth() {
       {(mode === 'login' || mode === 'register') && cfg?.google && (
         <><p className="muted center">ou</p><div className="center-box"><GoogleButton clientId={cfg.google.clientId} onToken={onGoogle} /></div></>
       )}
+      {(mode === 'login' || mode === 'register') && cfg?.facebook && <FacebookButton appId={cfg.facebook.appId} onToken={onFacebook} />}
     </div>
   );
 }

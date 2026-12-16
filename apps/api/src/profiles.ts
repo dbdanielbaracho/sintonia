@@ -59,7 +59,7 @@ export async function meProfile(userId: string) {
     boostUntil: u.boost_until,
     isAdmin: u.is_admin,
     hasPassword: !!u.password_hash,
-    loginMethods: [u.password_hash && 'password', u.google_sub && 'google', u.apple_sub && 'apple'].filter(Boolean),
+    loginMethods: [u.password_hash && 'password', u.google_sub && 'google', u.apple_sub && 'apple', u.facebook_sub && 'facebook'].filter(Boolean),
   };
 }
 

@@ -60,6 +60,7 @@ Site e API no ar: **https://sintonia.predibeacon.com** (subdomínio de teste; ta
 | E-mail (recuperar senha) | resend.com → API Keys, e verifique seu domínio | `RESEND_API_KEY`, `EMAIL_FROM` (ex.: `Sintonia <no-reply@seudominio.com>`) |
 | Login com Google | console.cloud.google.com → APIs e serviços → Credenciais → ID do cliente OAuth: um do tipo **Web** (origem: o domínio do site), um **iOS** (bundle `app.sintonia.mobile`) e um **Android** (pacote `app.sintonia.mobile` + SHA-1 do EAS) | `GOOGLE_CLIENT_IDS` = IDs Web e iOS separados por vírgula (o Web primeiro) |
 | Login com Apple | developer.apple.com (conta de US$ 99/ano) → Identifiers → ative "Sign in with Apple" no app `app.sintonia.mobile` | `APPLE_CLIENT_IDS=app.sintonia.mobile` |
+| Login com Facebook | developers.facebook.com → Criar app (tipo Consumidor) → produto "Login do Facebook"; em Configurações → Básico pegue o ID e a chave secreta e cadastre o domínio do site e os pacotes iOS/Android `app.sintonia.mobile` | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` (no Railway) e `FACEBOOK_APP_ID` + `FACEBOOK_CLIENT_TOKEN` (no EAS, para o app) |
 | Moderação de fotos | sightengine.com → API keys | `SIGHTENGINE_USER`, `SIGHTENGINE_SECRET` |
 | Premium | dashboard.stripe.com → Developers → API keys e Webhooks (`/api/premium/webhook`, eventos `checkout.session.completed` e `checkout.session.async_payment_succeeded`) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 

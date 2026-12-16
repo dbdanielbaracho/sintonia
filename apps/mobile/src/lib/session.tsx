@@ -14,7 +14,7 @@ interface Session {
   login: (email: string, password: string) => Promise<void>;
   register: (data: Record<string, unknown>) => Promise<void>;
   logout: () => Promise<void>; refreshUnread: () => void;
-  social: (provider: 'google' | 'apple', idToken: string, name?: string | null) => Promise<{ needsProfile: true; signupToken: string; suggestedName: string | null } | null>;
+  social: (provider: 'google' | 'apple' | 'facebook', idToken: string, name?: string | null, kind?: 'access' | 'id') => Promise<{ needsProfile: true; signupToken: string; suggestedName: string | null } | null>;
   completeSocial: (data: Record<string, unknown>) => Promise<void>;
 }
 const Ctx = createContext<Session>(null as any);
@@ -85,8 +85,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMe(d.user);
   };
   const acceptSession = async (d: any) => { await tokens.set(d.accessToken, d.refreshToken); setMe(d.user); };
-  const social = async (provider: 'google' | 'apple', idToken: string, name?: string | null) => {
-    const d = await api(`/auth/${provider}`, { body: { idToken, name } });
+  const social = async (provider: 'google' | 'apple' | 'facebook', idToken: string, name?: string | null, kind: 'access' | 'id' = 'id') => {
+    const body = provider === 'facebook' && kind === 'access' ? { accessToken: idToken } : { idToken, name };
+    const d = await api(`/auth/${provider}`, { body });
     if (d.needsProfile) return d;
     await acceptSession(d);
     return null;

@@ -15,7 +15,7 @@ interface Session {
   login: (email: string, password: string) => Promise<void>;
   register: (data: Record<string, unknown>) => Promise<void>;
   logout: () => Promise<void>;
-  social: (provider: 'google' | 'apple', idToken: string, name?: string) => Promise<{ needsProfile: true; signupToken: string; suggestedName: string | null } | null>;
+  social: (provider: 'google' | 'apple' | 'facebook', idToken: string, name?: string) => Promise<{ needsProfile: true; signupToken: string; suggestedName: string | null } | null>;
   completeSocial: (data: Record<string, unknown>) => Promise<void>;
   acceptSession: (d: any) => void;
   refreshUnread: () => void;
@@ -78,8 +78,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMe(d.user);
   };
   const acceptSession = (d: any) => { tokens.set(d.accessToken, d.refreshToken); setMe(d.user); };
-  const social = async (provider: 'google' | 'apple', idToken: string, name?: string) => {
-    const d = await api(`/auth/${provider}`, { body: { idToken, name } });
+  const social = async (provider: 'google' | 'apple' | 'facebook', idToken: string, name?: string) => {
+    const d = await api(`/auth/${provider}`, { body: provider === 'facebook' ? { accessToken: idToken } : { idToken, name } });
     if (d.needsProfile) return d;
     acceptSession(d);
     return null;

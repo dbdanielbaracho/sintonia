@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { one, q } from '../db.js';
 import { HttpError, parse, ageFrom, issueTokens, rotateRefresh, revokeRefresh, JWT_SECRET } from '../lib.js';
 import { meProfile } from '../profiles.js';
-import { config, sendEmail, verifyApple, verifyGoogle, type SocialIdentity } from '../external.js';
+import { config, sendEmail, verifyApple, verifyFacebook, verifyGoogle, type SocialIdentity } from '../external.js';
 
 const r = Router();
 const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: true, legacyHeaders: false });
@@ -36,6 +36,7 @@ r.get('/config', (_req, res) => {
   res.json({
     google: config.googleClientIds.length ? { clientId: config.googleClientIds[0] } : null,
     apple: config.appleClientIds.length > 0,
+    facebook: config.facebook ? { appId: config.facebookAppId } : null,
     passwordReset: config.email,
   });
 });
@@ -65,12 +66,12 @@ r.post('/register', authLimiter, async (req, res) => {
 
 r.post('/login', authLimiter, async (req, res) => {
   const body = parse(z.object({ email: z.string().trim().toLowerCase(), password: z.string() }), req.body);
-  const u = await one<{ id: string; password_hash: string | null; banned: boolean; google_sub: string | null; apple_sub: string | null }>(
-    'SELECT id, password_hash, banned, google_sub, apple_sub FROM users WHERE email=$1',
+  const u = await one<{ id: string; password_hash: string | null; banned: boolean; google_sub: string | null; apple_sub: string | null; facebook_sub: string | null }>(
+    'SELECT id, password_hash, banned, google_sub, apple_sub, facebook_sub FROM users WHERE email=$1',
     [body.email],
   );
   if (u && !u.password_hash) {
-    const via = u.google_sub ? 'Google' : 'Apple';
+    const via = u.google_sub ? 'Google' : u.facebook_sub ? 'Facebook' : 'Apple';
     throw new HttpError(401, `Esta conta entra com ${via}. Use o botão "Continuar com ${via}" ou crie uma senha em "Esqueci minha senha".`);
   }
   if (!u || !(await bcrypt.compare(body.password, u.password_hash!))) throw new HttpError(401, 'E-mail ou senha incorretos');
@@ -123,11 +124,12 @@ r.post('/reset-password', authLimiter, async (req, res) => {
   await session(row.user_id, 200, res);
 });
 
-// ---------- Google e Apple ----------
+// ---------- Google, Apple e Facebook ----------
+const SUB_COL = { google: 'google_sub', apple: 'apple_sub', facebook: 'facebook_sub' } as const;
 // 1) Conta já ligada ao Google/Apple → entra.  2) E-mail verificado já cadastrado → liga e entra.
 // 3) Conta nova → devolve signupToken; o app pede nome, nascimento e gênero e chama /social/complete.
 async function socialLogin(id: SocialIdentity, res: any) {
-  const col = id.provider === 'google' ? 'google_sub' : 'apple_sub';
+  const col = SUB_COL[id.provider];
   let u = await one<{ id: string; banned: boolean }>(`SELECT id, banned FROM users WHERE ${col}=$1`, [id.sub]);
   if (!u && id.email) {
     u = await one(`UPDATE users SET ${col}=$2 WHERE email=$1 AND ${col} IS NULL RETURNING id, banned`, [id.email, id.sub]);
@@ -150,6 +152,12 @@ r.post('/apple', authLimiter, async (req, res) => {
   await socialLogin(await verifyApple(idToken, name), res);
 });
 
+r.post('/facebook', authLimiter, async (req, res) => {
+  const body = parse(z.object({ accessToken: z.string().min(20).optional(), idToken: z.string().min(20).optional() }), req.body);
+  if (!body.accessToken && !body.idToken) throw new HttpError(400, 'Token do Facebook ausente');
+  await socialLogin(await verifyFacebook(body), res);
+});
+
 r.post('/social/complete', authLimiter, async (req, res) => {
   const body = parse(
     z.object({ signupToken: z.string(), name: z.string().trim().min(1).max(40), birthdate: Birth, gender: Gender, acceptTerms: Terms }),
@@ -164,7 +172,7 @@ r.post('/social/complete', authLimiter, async (req, res) => {
     throw new HttpError(401, 'Cadastro expirou, tente entrar de novo');
   }
   checkAge(body.birthdate);
-  const col = id.provider === 'google' ? 'google_sub' : 'apple_sub';
+  const col = SUB_COL[id.provider];
   const existing = await one<{ id: string }>(`SELECT id FROM users WHERE ${col}=$1`, [id.sub]);
   if (existing) return session(existing.id, 200, res);
   const email = id.email ?? `${id.provider}-${id.sub}@usuarios.sintonia.invalid`;
