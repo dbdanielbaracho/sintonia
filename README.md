@@ -63,7 +63,7 @@ Site e API no ar: **https://sintonia.predibeacon.com** (subdomínio de teste; ta
 | Moderação de fotos | sightengine.com → API keys | `SIGHTENGINE_USER`, `SIGHTENGINE_SECRET` |
 | Premium | dashboard.stripe.com → Developers → API keys e Webhooks (`/api/premium/webhook`, eventos `checkout.session.completed` e `checkout.session.async_payment_succeeded`) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 
-Sem a chave, o recurso fica escondido no app (nada quebra). Preencha também os dados da empresa em `apps/web/src/pages/Legal.tsx` (razão social, CNPJ, e-mail do encarregado).
+Sem a chave, o recurso fica escondido no app (nada quebra). Dados da empresa nas páginas legais (preencher depois, direto no Railway, sem mexer em código): `LEGAL_COMPANY` (razão social ou nome), `LEGAL_DOCUMENT` (CNPJ/CPF), `LEGAL_EMAIL` (contato/encarregado LGPD), `LEGAL_ADDRESS` (opcional).
 
 ### Publicar o app nas lojas
 

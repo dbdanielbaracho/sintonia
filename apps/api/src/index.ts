@@ -45,6 +45,17 @@ app.get('/media/*key', async (req, res) => {
   res.send(file.body);
 });
 
+// Dados legais (Termos/Privacidade) vêm de variáveis de ambiente — muda sem novo deploy de código.
+app.get('/api/legal', (_req, res) => {
+  res.json({
+    controller: process.env.LEGAL_COMPANY || 'Sintonia',
+    document: process.env.LEGAL_DOCUMENT || '',
+    email: process.env.LEGAL_EMAIL || 'privacidade@sintonia.app',
+    address: process.env.LEGAL_ADDRESS || '',
+    updated: process.env.LEGAL_UPDATED || '16 de dezembro de 2026',
+  });
+});
+
 app.use('/api/auth', authRoutes);
 app.use('/api/premium', premiumRoutes);
 app.use('/api/me', requireAuth, meRoutes);

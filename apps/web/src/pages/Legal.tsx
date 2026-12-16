@@ -1,14 +1,19 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { api } from '../api';
 
-// ⚠️ Preencha com os dados da empresa responsável antes de divulgar o app.
-export const LEGAL = {
-  controller: 'Sintonia', // razão social de quem opera o app
-  document: '', // CNPJ ou CPF do responsável
-  email: 'privacidade@sintonia.app', // e-mail de contato e do Encarregado (DPO)
-  updated: '16 de dezembro de 2026',
-};
+// Os dados da empresa vêm do servidor (variáveis LEGAL_* no Railway).
+interface LegalInfo { controller: string; document: string; email: string; address: string; updated: string }
+let cached: LegalInfo = { controller: 'Sintonia', document: '', email: 'privacidade@sintonia.app', address: '', updated: '16 de dezembro de 2026' };
+
+function useLegal() {
+  const [info, setInfo] = useState(cached);
+  useEffect(() => { api<LegalInfo>('/legal').then((d) => { cached = d; setInfo(d); }).catch(() => {}); }, []);
+  return info;
+}
 
 function Shell({ title, children }: { title: string; children: React.ReactNode }) {
+  const LEGAL = useLegal();
   return (
     <div className="legal">
       <Link to="/" className="link back">← Voltar</Link>
@@ -16,7 +21,7 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
       <p className="muted">Última atualização: {LEGAL.updated}</p>
       {children}
       <p className="muted">
-        Responsável: {LEGAL.controller}{LEGAL.document && ` — ${LEGAL.document}`}. Contato: <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a>
+        Responsável: {LEGAL.controller}{LEGAL.document && ` — ${LEGAL.document}`}{LEGAL.address && ` — ${LEGAL.address}`}. Contato: <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a>
       </p>
     </div>
   );
@@ -47,6 +52,7 @@ export function Terms() {
 }
 
 export function Privacy() {
+  const LEGAL = useLegal();
   return (
     <Shell title="Política de Privacidade">
       <p>Esta política explica como tratamos seus dados pessoais, em conformidade com a Lei Geral de Proteção de Dados (Lei 13.709/2018 — LGPD).</p>
