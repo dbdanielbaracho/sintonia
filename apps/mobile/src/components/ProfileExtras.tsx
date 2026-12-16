@@ -6,7 +6,8 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Contact, ContactField, requestPermissionsAsync } from 'expo-contacts';
 import * as Crypto from 'expo-crypto';
-import { api, hasPlan, loadCatalog, type Anthem, type Catalog, type Me } from '../lib/api';
+import { api, canUse, isOn, planFor, PLAN_NAME, type Anthem, type Me } from '../lib/api';
+import { useCatalog } from '../lib/useCatalog';
 import { useSession } from '../lib/session';
 import { Btn, notifyMsg, upsell } from './ui';
 import { C, s } from '../lib/theme';
@@ -14,11 +15,7 @@ import { C, s } from '../lib/theme';
 export interface Extras { prompts: { q: string; a: string }[]; lifestyle: Record<string, string>; heightCm: number | null; anthem: Anthem | null }
 export const extrasFrom = (me: Me): Extras => ({ prompts: me.prompts ?? [], lifestyle: me.lifestyle ?? {}, heightCm: me.heightCm, anthem: me.anthem });
 
-export function useCatalog() {
-  const [c, setC] = useState<Catalog | null>(null);
-  useEffect(() => { loadCatalog().then(setC).catch(() => {}); }, []);
-  return c;
-}
+export { useCatalog };
 
 function Picker({ title, options, onPick, onClose }: { title: string; options: string[]; onPick: (v: string) => void; onClose: () => void }) {
   return (
@@ -124,6 +121,7 @@ const chip = (on: boolean) => ({ paddingHorizontal: 12, paddingVertical: 8, bord
 // ---------- Passaporte (Plus) ----------
 export function PassportPicker() {
   const { me, setMe } = useSession();
+  const catalog = useCatalog();
   const [q, setQ] = useState('');
   const [results, setResults] = useState<{ city: string; lat: number; lng: number }[]>([]);
   useEffect(() => {
@@ -131,7 +129,7 @@ export function PassportPicker() {
     const t = setTimeout(() => api(`/places?q=${encodeURIComponent(q)}`).then(setResults).catch(() => {}), 350);
     return () => clearTimeout(t);
   }, [q]);
-  if (!me) return null;
+  if (!me || !isOn(catalog, 'passport')) return null;
   const choose = async (c: { city: string; lat: number; lng: number }) => {
     try { setMe(await api<Me>('/me/passport', { method: 'PUT', body: c })); setQ(''); setResults([]); notifyMsg(`✈️ Agora você está em ${c.city}`); }
     catch (e: any) { if (!upsell(e)) notifyMsg(e.message); }
@@ -143,8 +141,8 @@ export function PassportPicker() {
       </Pressable>
       {me.passport && <View style={chip(true)}><Text>✈️ {me.passport.city}</Text></View>}
       <TextInput style={s.input} placeholderTextColor={C.muted} value={q}
-        placeholder={hasPlan(me, 'plus') ? '✈️ Passaporte: buscar outra cidade' : '✈️ Passaporte (Plus): buscar outra cidade'}
-        onFocus={() => { if (!hasPlan(me, 'plus')) upsell({ code: 'upgrade_plus', message: 'Com o Passaporte você conversa com gente de qualquer cidade antes de viajar.' }); }}
+        placeholder={canUse(me, catalog, 'passport') ? '✈️ Passaporte: buscar outra cidade' : `✈️ Passaporte (${PLAN_NAME[planFor(catalog, 'passport')]}): buscar outra cidade`}
+        onFocus={() => { if (!canUse(me, catalog, 'passport')) upsell({ code: `upgrade_${planFor(catalog, 'passport')}`, message: 'Com o Passaporte você conversa com gente de qualquer cidade antes de viajar.' }); }}
         onChangeText={setQ} />
       {q.trim().length >= 2 && results.map((c) => <Text key={`${c.lat},${c.lng}`} style={{ paddingVertical: 10, fontSize: 15 }} onPress={() => choose(c)}>{c.city}</Text>)}
     </View>
@@ -154,9 +152,10 @@ export function PassportPicker() {
 // ---------- Verificação por selfie (selo azul) ----------
 export function VerifyButton() {
   const { me, setMe } = useSession();
+  const catalog = useCatalog();
   const [v, setV] = useState<{ id: string; pose: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!me || me.verified) return null;
+  if (!me || me.verified || !isOn(catalog, 'verification')) return null;
   if (me.verificationPending) return <Text style={[s.muted, { marginTop: 4 }]}>🛡️ Verificação em análise</Text>;
   const start = async () => {
     try { setV(await api('/me/verification/start', { body: {} })); } catch (e: any) { notifyMsg(e.message); }
@@ -206,9 +205,11 @@ const toE164 = (raw: string) => {
 };
 
 export function BlockContacts() {
+  const catalog = useCatalog();
   const [count, setCount] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { api('/me/blocked-contacts').then((r) => setCount(r.count)).catch(() => {}); }, []);
+  if (!isOn(catalog, 'contactsBlock')) return null;
   if (Platform.OS === 'web') return <Text style={s.muted}>📵 Bloquear contatos: disponível no app para celular.</Text>;
   const sync = async () => {
     const perm = await requestPermissionsAsync();

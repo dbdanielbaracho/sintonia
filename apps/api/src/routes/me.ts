@@ -4,7 +4,9 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { one, q, tx } from '../db.js';
 import { HttpError, parse, ageFrom, type AuthedRequest } from '../lib.js';
-import { meProfile, recomputeOnboarded, GOALS, MAX_PHOTOS } from '../profiles.js';
+import { meProfile, recomputeOnboarded, GOALS } from '../profiles.js';
+import { cfg } from '../settings.js';
+import { requireEnabled } from '../plans.js';
 import { PROMPTS, LIFESTYLE, VERIFY_POSES } from '../catalog.js';
 import { has, requireFeature } from '../plans.js';
 import { compareFaces, isAllowedCover } from '../external.js';
@@ -36,7 +38,7 @@ const Gender = z.enum(['man', 'woman', 'nonbinary']);
 const Patch = z
   .object({
     name: z.string().trim().min(1).max(40),
-    bio: z.string().max(500),
+    bio: z.string().max(1000),
     job: z.string().max(80),
     school: z.string().max(80),
     city: z.string().max(80),
@@ -70,6 +72,10 @@ r.patch('/', async (req, res) => {
   const cur = await one('SELECT min_age, max_age, birthdate FROM users WHERE id=$1', [uid(req)]);
   if ((body.minAge ?? cur.min_age) > (body.maxAge ?? cur.max_age))
     throw new HttpError(400, 'Idade mínima maior que a máxima');
+  const L = cfg().limits;
+  if (body.bio != null && body.bio.length > L.bioMaxChars) throw new HttpError(400, `A bio pode ter até ${L.bioMaxChars} caracteres`);
+  if (body.maxDistanceKm != null && body.maxDistanceKm > L.maxDistanceKm) body.maxDistanceKm = L.maxDistanceKm;
+  if (body.anthem) requireEnabled('anthem');
 
   // Aniversário: definido uma única vez (como no Tinder). Menor de 18 → conta bloqueada.
   if (birthdate && !cur.birthdate) {
@@ -166,6 +172,7 @@ r.delete('/passport', async (req, res) => {
 
 // ---------- Bloquear contatos da agenda (só o hash do número sai do celular) ----------
 r.put('/blocked-contacts', async (req, res) => {
+  requireEnabled('contactsBlock');
   const { hashes } = parse(z.object({ hashes: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(5000) }), req.body);
   await tx(async (c) => {
     await c.query('DELETE FROM blocked_contacts WHERE user_id=$1', [uid(req)]);
@@ -181,6 +188,7 @@ r.get('/blocked-contacts', async (req, res) => {
 
 // ---------- Verificação por selfie (selo azul) ----------
 r.post('/verification/start', async (req, res) => {
+  requireEnabled('verification');
   const me = await one('SELECT verified FROM users WHERE id=$1', [uid(req)]);
   if (me.verified) throw new HttpError(409, 'Seu perfil já é verificado');
   const pose = VERIFY_POSES[crypto.randomInt(VERIFY_POSES.length)];
@@ -197,7 +205,7 @@ r.post('/verification/:id/selfie', upload.single('selfie'), async (req, res) => 
   // Com AWS Rekognition configurado, comparamos o rosto da selfie com a foto principal automaticamente.
   const main = await one<{ storage_key: string | null; url: string }>('SELECT storage_key, url FROM photos WHERE user_id=$1 ORDER BY position LIMIT 1', [uid(req)]);
   const sim = main?.storage_key ? await compareFaces(req.file.buffer, main.storage_key) : null;
-  if (sim != null && sim >= 90) {
+  if (sim != null && sim >= cfg().limits.verifyAutoApprove) {
     await q(`UPDATE verifications SET selfie_key=$2, similarity=$3, status='approved', reviewed_at=now() WHERE id=$1`, [v.id, saved.key, sim]);
     await q('UPDATE users SET verified=true WHERE id=$1', [uid(req)]);
   } else {
@@ -215,7 +223,7 @@ r.put('/push-token', async (req, res) => {
 r.post('/photos', upload.single('photo'), async (req, res) => {
   if (!req.file) throw new HttpError(400, 'Nenhuma foto enviada (campo "photo")');
   const { n } = (await one<{ n: number }>('SELECT count(*)::int n FROM photos WHERE user_id=$1', [uid(req)]))!;
-  if (n >= MAX_PHOTOS) throw new HttpError(400, `Máximo de ${MAX_PHOTOS} fotos`);
+  if (n >= cfg().limits.maxPhotos) throw new HttpError(400, `Máximo de ${cfg().limits.maxPhotos} fotos`);
   const mod = await moderatePhoto(req.file.buffer, req.file.mimetype);
   if (!mod.ok) throw new HttpError(422, `Essa foto não pode ser usada (${mod.reason}). Escolha outra.`, 'photo_rejected');
   const saved = await savePhoto(uid(req), req.file.buffer, req.file.mimetype);
@@ -235,7 +243,7 @@ r.delete('/photos/:id', async (req, res) => {
 });
 
 r.put('/photos/order', async (req, res) => {
-  const { ids } = parse(z.object({ ids: z.array(z.string().uuid()).max(MAX_PHOTOS) }), req.body);
+  const { ids } = parse(z.object({ ids: z.array(z.string().uuid()).max(9) }), req.body);
   await tx(async (c) => {
     for (const [i, id] of ids.entries())
       await c.query('UPDATE photos SET position=$3 WHERE id=$1 AND user_id=$2', [id, uid(req), i]);

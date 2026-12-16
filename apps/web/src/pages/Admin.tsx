@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { tokens, API_URL } from '../api';
 import AdminPrices from '../components/AdminPrices';
+import AdminConfig from '../components/AdminConfig';
 import { api, media } from '../api';
 
 const REASON: Record<string, string> = {
@@ -9,6 +10,7 @@ const REASON: Record<string, string> = {
 };
 
 export default function Admin() {
+  const [view, setView] = useState<'moderation' | 'config'>('moderation');
   const [stats, setStats] = useState<Record<string, number> | null>(null);
   const [status, setStatus] = useState('open');
   const [reports, setReports] = useState<any[]>([]);
@@ -38,7 +40,12 @@ export default function Admin() {
 
   return (
     <div className="page">
-      <h2>Moderação</h2>
+      <h2>Administração</h2>
+      <div className="segmented">
+        <button className={view === 'moderation' ? 'on' : ''} onClick={() => setView('moderation')}>Moderação</button>
+        <button className={view === 'config' ? 'on' : ''} onClick={() => setView('config')}>Configurações e preços</button>
+      </div>
+      {view === 'config' ? <><AdminPrices /><AdminConfig /></> : <>
       {stats && (
         <div className="stats">
           {[['Usuários', stats.users], ['Ativos 24h', stats.active_24h], ['Matches', stats.matches], ['Mensagens', stats.messages], ['Assinantes', stats.premium], ['Denúncias abertas', stats.open_reports], ['Selfies p/ analisar', stats.pending_verifications]].map(([l, v]) => (
@@ -68,7 +75,6 @@ export default function Admin() {
           ))}
         </>
       )}
-      <AdminPrices />
       <h3 className="section">Denúncias</h3>
       <div className="segmented">
         {[['open', 'Abertas'], ['actioned', 'Banidos'], ['dismissed', 'Arquivadas']].map(([k, l]) => (
@@ -98,6 +104,7 @@ export default function Admin() {
           </div>
         </div>
       ))}
+      </>}
     </div>
   );
 }

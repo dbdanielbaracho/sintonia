@@ -8,6 +8,7 @@ import { api, GENDER_LABEL, GOALS, type Gender, type Goal, type Me } from '@/lib
 import { Btn, Chip, INTERESTS, PhotoGrid, getLocation } from '@/components/ui';
 import PhoneVerify from '@/components/PhoneVerify';
 import EmailVerify from '@/components/EmailVerify';
+import { useCatalog } from '@/lib/useCatalog';
 import { C, s } from '@/lib/theme';
 
 const ORDER = ['phone', 'email', 'rules', 'name', 'birthdate', 'gender', 'showMe', 'goal', 'distance', 'interests', 'photos', 'location'] as const;
@@ -35,6 +36,7 @@ const confirmAge = (age: number) =>
       { text: 'Editar', style: 'cancel', onPress: () => res(false) }, { text: 'Confirmar', onPress: () => res(true) }]));
 
 export default function Onboarding() {
+  const catalog = useCatalog();
   const { me, setMe, logout } = useSession();
   const firstMissing = me ? ORDER.findIndex((st) => me.missingSteps.includes(st)) : 0;
   const [idx, setIdx] = useState(firstMissing < 0 ? ORDER.length - 1 : firstMissing);
@@ -184,7 +186,7 @@ export default function Onboarding() {
               <Text style={s.h1}>Do que você gosta?</Text>
               <Text style={s.muted}>Escolha até 5 interesses para mostrar no seu perfil.</Text>
               <View style={[s.chips, { marginTop: 14 }]}>
-                {INTERESTS.map((i) => (
+                {(catalog?.interests ?? INTERESTS).map((i) => (
                   <Chip key={i} label={i} on={interests.includes(i)}
                     onPress={() => setInterests(interests.includes(i) ? interests.filter((x) => x !== i) : interests.length < 5 ? [...interests, i] : interests)} />
                 ))}

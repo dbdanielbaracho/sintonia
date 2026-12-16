@@ -3,8 +3,10 @@ import { ageFrom } from './lib.js';
 import { currentPlan, PLAN_LABEL, RANK } from './plans.js';
 import { config } from './external.js';
 
-export const MIN_PHOTOS = 2;
-export const MAX_PHOTOS = 9; // como no Tinder // o Tinder pede pelo menos 2 fotos
+import { cfg } from './settings.js';
+// Mínimo e máximo de fotos: painel admin (padrão 2 e 9, como no Tinder).
+export const MIN_PHOTOS = () => cfg().limits.minPhotos;
+export const MAX_PHOTOS = () => cfg().limits.maxPhotos;
 export const GOALS = ['long_term', 'long_open_short', 'short_open_long', 'short_term', 'friends', 'figuring_out'] as const;
 
 export const DISTANCE_SQL = (latA: string, lngA: string, latB: string, lngB: string) => `
@@ -60,7 +62,7 @@ export function missingSteps(u: any, photoCount: number) {
   if (!u.birthdate) steps.push('birthdate');
   if (!u.gender) steps.push('gender');
   if (!u.show_me_set) steps.push('showMe');
-  if (photoCount < MIN_PHOTOS) steps.push('photos');
+  if (photoCount < MIN_PHOTOS()) steps.push('photos');
   if (u.lat == null) steps.push('location');
   return steps;
 }
@@ -112,7 +114,8 @@ export async function meProfile(userId: string) {
     phoneVerified: !!u.phone_verified_at,
     termsAccepted: !!u.terms_accepted_at,
     missingSteps: missingSteps(u, photos.length),
-    minPhotos: MIN_PHOTOS,
+    minPhotos: MIN_PHOTOS(),
+    maxPhotos: MAX_PHOTOS(),
   };
 }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { GENDER_LABEL, GOALS, type Gender, type Me } from '../api';
+import { useCatalog } from '../hooks/useCatalog';
 
 export const INTEREST_OPTIONS = ['Música ao vivo', 'Viagens', 'Café', 'Trilhas', 'Cinema', 'Cozinhar', 'Yoga', 'Futebol', 'Games', 'Vinho', 'Praia', 'Pets', 'Livros', 'Dança', 'Fotografia', 'Arte', 'Academia', 'Séries', 'Balada', 'Karaokê'];
 
@@ -9,14 +10,15 @@ export const draftFrom = (me: Me): Draft => ({
 });
 
 export function ProfileFields({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => void }) {
+  const catalog = useCatalog();
   const [custom, setCustom] = useState('');
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => onChange({ ...draft, [k]: e.target.value });
 
   return (
     <div className="form">
-      <label>Sobre mim <small>{draft.bio.length}/500</small>
-        <textarea maxLength={500} rows={4} placeholder="Conte algo que puxe assunto…" value={draft.bio} onChange={set('bio')} />
+      <label>Sobre mim <small>{draft.bio.length}/{catalog?.limits.bioMaxChars ?? 500}</small>
+        <textarea maxLength={catalog?.limits.bioMaxChars ?? 500} rows={4} placeholder="Conte algo que puxe assunto…" value={draft.bio} onChange={set('bio')} />
       </label>
       <label>Profissão<input maxLength={80} value={draft.job} onChange={set('job')} /></label>
       <label>Escola / faculdade<input maxLength={80} value={draft.school} onChange={set('school')} /></label>
@@ -51,7 +53,7 @@ export function ProfileFields({ draft, onChange }: { draft: Draft; onChange: (d:
       <div className="field">
         <span>Interesses <small>({draft.interests.length}/10)</small></span>
         <div className="chips">
-          {[...new Set([...INTEREST_OPTIONS, ...draft.interests])].map((i) => (
+          {[...new Set([...(catalog?.interests ?? INTEREST_OPTIONS), ...draft.interests])].map((i) => (
             <button type="button" key={i} className={draft.interests.includes(i) ? 'chip on' : 'chip'}
               onClick={() => { const n = toggle(draft.interests, i); if (n.length <= 10) onChange({ ...draft, interests: n }); }}>
               {i}

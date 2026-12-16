@@ -12,7 +12,7 @@ export interface Me extends Profile {
   email: string | null; emailVerified: boolean; birthdate: string; showMe: Gender[]; minAge: number; maxAge: number; maxDistanceKm: number;
   discoverable: boolean; onboarded: boolean; hasLocation: boolean; isPremium: boolean; premiumUntil: string | null;
   boostUntil: string | null; isAdmin: boolean; hasPassword: boolean; loginMethods: string[];
-  phone: string | null; phoneVerified: boolean; termsAccepted: boolean; missingSteps: string[]; minPhotos: number;
+  phone: string | null; phoneVerified: boolean; termsAccepted: boolean; missingSteps: string[]; maxPhotos?: number; minPhotos: number;
   plan: Plan; planLabel: string; planUntil: string | null; hasSubscription: boolean; superlikeCredits: number; boostCredits: number;
   passport: { lat: number; lng: number; city: string } | null; incognito: boolean; verificationPending: boolean;
 }
@@ -95,11 +95,21 @@ export async function freshAccessToken() {
   return store.access;
 }
 
+export type FeatureKey = 'unlimitedLikes' | 'rewind' | 'passport' | 'incognito' | 'likesYou' | 'topPicks' | 'priorityLikes'
+  | 'messageBeforeMatch' | 'readReceipts' | 'superlike' | 'boost' | 'verification' | 'video' | 'gifs' | 'anthem' | 'contactsBlock';
 export interface Catalog {
   prompts: string[];
+  interests: string[];
   lifestyle: Record<string, { label: string; options: string[] }>;
+  enabled: Record<FeatureKey, boolean>;
   features: { gifs: boolean; songs: boolean; video: boolean };
-  freeLikesPer12h: number;
+  featurePlan: Partial<Record<FeatureKey, Exclude<Plan, 'free'>>>;
+  limits: { freeLikes: number; likesWindowHours: number; noteMaxChars: number; minPhotos: number; maxPhotos: number; bioMaxChars: number; messageMaxChars: number; maxDistanceKm: number; boostMinutes: number };
 }
+// Plano que libera o recurso (definido no painel admin) e se a pessoa já pode usá-lo.
+export const planFor = (c: Catalog | null, f: FeatureKey): Exclude<Plan, 'free'> => c?.featurePlan[f] ?? 'plus';
+export const isOn = (c: Catalog | null, f: FeatureKey) => !c || c.enabled[f] !== false;
+export const canUse = (me: { plan: Plan } | null, c: Catalog | null, f: FeatureKey) => isOn(c, f) && hasPlan(me, planFor(c, f));
 let catalogPromise: Promise<Catalog> | null = null;
+export const resetCatalog = () => { catalogPromise = null; };
 export const loadCatalog = () => (catalogPromise ??= api<Catalog>('/catalog'));

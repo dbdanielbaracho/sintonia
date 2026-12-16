@@ -118,11 +118,21 @@ export async function uploadPhoto(uri: string, mime = 'image/jpeg'): Promise<Me>
   return api<Me>('/me/photos', { form });
 }
 
+export type FeatureKey = 'unlimitedLikes' | 'rewind' | 'passport' | 'incognito' | 'likesYou' | 'topPicks' | 'priorityLikes'
+  | 'messageBeforeMatch' | 'readReceipts' | 'superlike' | 'boost' | 'verification' | 'video' | 'gifs' | 'anthem' | 'contactsBlock';
 export interface Catalog {
   prompts: string[];
+  interests: string[];
   lifestyle: Record<string, { label: string; options: string[] }>;
+  enabled: Record<FeatureKey, boolean>;
   features: { gifs: boolean; songs: boolean; video: boolean };
+  featurePlan: Partial<Record<FeatureKey, Exclude<Plan, 'free'>>>;
+  limits: { freeLikes: number; noteMaxChars: number; minPhotos: number; maxPhotos: number; bioMaxChars: number; maxDistanceKm: number; boostMinutes: number };
 }
+// Configurado no painel admin: plano que libera o recurso e se ele está ligado.
+export const planFor = (c: Catalog | null, f: FeatureKey): Exclude<Plan, 'free'> => c?.featurePlan[f] ?? 'plus';
+export const isOn = (c: Catalog | null, f: FeatureKey) => !c || c.enabled[f] !== false;
+export const canUse = (me: { plan: Plan } | null, c: Catalog | null, f: FeatureKey) => isOn(c, f) && hasPlan(me, planFor(c, f));
 let catalogPromise: Promise<Catalog> | null = null;
 export const loadCatalog = () => (catalogPromise ??= api<Catalog>('/catalog').catch((e) => { catalogPromise = null; throw e; }));
 

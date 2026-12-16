@@ -15,7 +15,7 @@ export default function PhotoManager() {
     setBusy(true);
     setError('');
     try {
-      for (const f of Array.from(files).slice(0, 9 - me.photos.length)) {
+      for (const f of Array.from(files).slice(0, (me.maxPhotos ?? 9) - me.photos.length)) {
         const form = new FormData();
         form.append('photo', f);
         setMe(await api<Me>('/me/photos', { form }));
@@ -34,7 +34,7 @@ export default function PhotoManager() {
   return (
     <div>
       <div className="photo-grid">
-        {Array.from({ length: 9 }).map((_, i) => {
+        {Array.from({ length: me.maxPhotos ?? 9 }).map((_, i) => {
           const p = me.photos[i];
           return p ? (
             <div key={p.id} className="photo-slot filled" style={{ backgroundImage: `url(${media(p.url)})` }}>

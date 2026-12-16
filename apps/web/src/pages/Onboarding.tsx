@@ -7,6 +7,7 @@ import PhotoManager from '../components/PhotoManager';
 import { INTEREST_OPTIONS, detectLocation } from '../components/ProfileFields';
 import { EmailVerify, PhoneVerify } from './Auth';
 import CityFallback from '../components/CityFallback';
+import { useCatalog } from '../hooks/useCatalog';
 
 const ORDER = ['phone', 'email', 'rules', 'name', 'birthdate', 'gender', 'showMe', 'goal', 'distance', 'interests', 'photos', 'location'] as const;
 type Step = (typeof ORDER)[number];
@@ -20,6 +21,7 @@ const RULES = [
 ];
 
 export default function Onboarding() {
+  const catalog = useCatalog();
   const { me, setMe, logout } = useSession();
   // Começa no primeiro passo obrigatório que falta; os opcionais aparecem uma vez no meio do caminho.
   const firstMissing = ORDER.findIndex((s) => me!.missingSteps.includes(s));
@@ -174,7 +176,7 @@ export default function Onboarding() {
           <h2>Do que você gosta?</h2>
           <p className="muted">Escolha até 5 interesses para mostrar no seu perfil.</p>
           <div className="chips">
-            {INTEREST_OPTIONS.map((i) => (
+            {(catalog?.interests ?? INTEREST_OPTIONS).map((i) => (
               <button key={i} className={interests.includes(i) ? 'chip on' : 'chip'}
                 onClick={() => setInterests(interests.includes(i) ? interests.filter((x) => x !== i) : interests.length < 5 ? [...interests, i] : interests)}>{i}</button>
             ))}

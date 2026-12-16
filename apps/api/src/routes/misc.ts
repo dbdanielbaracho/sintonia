@@ -2,21 +2,28 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { requireAuth } from '../lib.js';
-import { PROMPTS, LIFESTYLE } from '../catalog.js';
 import { searchCities, searchSongs, searchGifs, gifsEnabled, songsEnabled } from '../external.js';
-import { FEATURE_PLAN, FREE_LIKES_PER_12H } from '../plans.js';
+import { cfg } from '../settings.js';
 
 const r = Router();
 const searchLimiter = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false });
 
+// Tudo que o app precisa saber para se montar: vem da configuração do painel admin.
 r.get('/catalog', (_req, res) => {
-  res.set('Cache-Control', 'public, max-age=300');
+  const c = cfg();
+  res.set('Cache-Control', 'public, max-age=30');
   res.json({
-    prompts: PROMPTS,
-    lifestyle: LIFESTYLE,
-    features: { gifs: gifsEnabled(), songs: songsEnabled(), video: true },
-    featurePlan: FEATURE_PLAN,
-    freeLikesPer12h: FREE_LIKES_PER_12H,
+    prompts: c.catalog.prompts,
+    interests: c.catalog.interests,
+    lifestyle: c.catalog.lifestyle,
+    enabled: c.enabled,
+    features: { gifs: c.enabled.gifs && gifsEnabled(), songs: c.enabled.anthem && songsEnabled(), video: c.enabled.video },
+    featurePlan: c.featurePlan,
+    limits: {
+      freeLikes: c.limits.freeLikes, likesWindowHours: c.limits.likesWindowHours, noteMaxChars: c.limits.noteMaxChars,
+      minPhotos: c.limits.minPhotos, maxPhotos: c.limits.maxPhotos, bioMaxChars: c.limits.bioMaxChars,
+      messageMaxChars: c.limits.messageMaxChars, maxDistanceKm: c.limits.maxDistanceKm, boostMinutes: c.limits.boostMinutes,
+    },
   });
 });
 
@@ -31,6 +38,7 @@ r.get('/music', requireAuth, searchLimiter, async (req, res) => {
 });
 
 r.get('/gifs', requireAuth, searchLimiter, async (req, res) => {
+  if (!cfg().enabled.gifs) return res.json([]);
   res.json(await searchGifs(String(req.query.q ?? '').trim().slice(0, 50)));
 });
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, hasPlan, type Profile } from '../api';
+import { api, canUse, isOn, planFor, PLAN_NAME, type Profile } from '../api';
+import { useCatalog } from '../hooks/useCatalog';
 import { useSession } from '../session';
 import SwipeCard, { type SwipeAction, type SwipeCardHandle } from '../components/SwipeCard';
 import ProfileSheet from '../components/ProfileSheet';
@@ -21,6 +22,7 @@ function Countdown({ until }: { until: string }) {
 
 export default function Discover() {
   const { me, setMatchPopup } = useSession();
+  const catalog = useCatalog();
   const nav = useNavigate();
   const [deck, setDeck] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,7 +66,7 @@ export default function Discover() {
   };
 
   const guard = (action: SwipeAction) => {
-    if (action === 'like' && usage?.likesLeft === 0) return upsell({ code: 'out_of_likes', message: 'Você usou todas as curtidas. Assine o Plus para curtir sem limite.' });
+    if (action === 'like' && usage?.likesLeft === 0) return upsell({ code: 'out_of_likes', message: `Você usou todas as curtidas. Assine o ${PLAN_NAME[planFor(catalog, 'unlimitedLikes')]} para curtir sem limite.` });
     if (action === 'superlike' && usage?.superlikesLeft === 0) return upsell({ code: 'out_of_superlikes', message: 'Seus Super Likes acabaram.' });
     topRef.current?.fling(action);
   };
@@ -74,28 +76,31 @@ export default function Discover() {
     catch (e: any) { if (!upsell(e)) flash(e.message); }
   };
   const boost = async () => {
-    try { await api('/boost', { body: {} }); flash('Boost ativado: você aparece primeiro por 30 minutos ⚡'); refreshUsage(); }
+    try { await api('/boost', { body: {} }); flash(`Boost ativado: você aparece primeiro por ${catalog?.limits.boostMinutes ?? 30} minutos ⚡`); refreshUsage(); }
     catch (e: any) { if (!upsell(e)) flash(e.message); }
   };
   const openNote = () => {
     if (!deck.length) return;
-    if (!hasPlan(me, 'platinum')) return upsell({ code: 'upgrade_platinum', message: 'Mande uma mensagem antes do match com o Platinum.' });
+    const p = planFor(catalog, 'messageBeforeMatch');
+    if (!canUse(me, catalog, 'messageBeforeMatch')) return upsell({ code: `upgrade_${p}`, message: `Mande uma mensagem antes do match com o ${PLAN_NAME[p]}.` });
     setNote(''); setNoteFor(deck[0]);
   };
 
   const visible = deck.slice(0, 2).reverse();
+  const likesPlan = planFor(catalog, 'unlimitedLikes');
+  const noteMax = catalog?.limits.noteMaxChars ?? 140;
   const boostActive = usage?.boostUntil && new Date(usage.boostUntil) > new Date();
 
   return (
     <div className="discover">
-      {me?.passport && hasPlan(me, 'plus') && <div className="passport-bar">✈️ Passaporte: {me.passport.city} <button onClick={() => nav('/profile?tab=settings')}>Alterar</button></div>}
+      {me?.passport && canUse(me, catalog, 'passport') && <div className="passport-bar">✈️ Passaporte: {me.passport.city} <button onClick={() => nav('/profile?tab=settings')}>Alterar</button></div>}
       <div className="deck">
         {loading && !deck.length && <div className="empty"><div className="radar" /><p>Procurando pessoas perto de você…</p></div>}
         {!loading && !deck.length && (
           <div className="empty">
             <div className="radar" />
             <h3>Acabaram os perfis por aqui</h3>
-            <p className="muted">Aumente a distância ou a faixa de idade, ou use o Passaporte para procurar em outra cidade.</p>
+            <p className="muted">Aumente a distância ou a faixa de idade{isOn(catalog, 'passport') ? ', ou use o Passaporte para procurar em outra cidade' : ''}.</p>
             <button className="btn btn-outline" onClick={() => nav('/profile?tab=settings')}>Ajustar preferências</button>
             <button className="link" onClick={load}>Tentar de novo</button>
           </div>
@@ -104,7 +109,7 @@ export default function Discover() {
           <div className="out-of-likes">
             <h3>Suas curtidas acabaram</h3>
             <p>Novas curtidas em <b><Countdown until={usage.likesResetAt} /></b></p>
-            <button className="btn btn-primary" onClick={() => nav('/premium?plan=plus')}>Curtidas ilimitadas com o Plus</button>
+            <button className="btn btn-primary" onClick={() => nav(`/premium?plan=${likesPlan}`)}>Curtidas ilimitadas com o {PLAN_NAME[likesPlan]}</button>
           </div>
         )}
         {visible.map((p) => {
@@ -113,16 +118,16 @@ export default function Discover() {
         })}
       </div>
       <div className="actions">
-        <button className="act act-sm act-rewind" onClick={rewind} aria-label="Voltar"><Icon name="undo" /></button>
+        {isOn(catalog, 'rewind') && <button className="act act-sm act-rewind" onClick={rewind} aria-label="Voltar"><Icon name="undo" /></button>}
         <button className="act act-pass" disabled={!deck.length} onClick={() => topRef.current?.fling('pass')} aria-label="Não"><Icon name="x" size={30} /></button>
-        <button className="act act-sm act-super" disabled={!deck.length} onClick={() => guard('superlike')} aria-label="Super Like">
+        {isOn(catalog, 'superlike') && <button className="act act-sm act-super" disabled={!deck.length} onClick={() => guard('superlike')} aria-label="Super Like">
           <Icon name="star" fill />{!!usage?.superlikesLeft && <b className="mini-badge">{usage.superlikesLeft}</b>}
-        </button>
+        </button>}
         <button className="act act-like" disabled={!deck.length} onClick={() => guard('like')} aria-label="Curtir"><Icon name="heart" size={30} fill /></button>
-        <button className={boostActive ? 'act act-sm act-boost on' : 'act act-sm act-boost'} onClick={boost} aria-label="Boost">
+        {isOn(catalog, 'boost') && <button className={boostActive ? 'act act-sm act-boost on' : 'act act-sm act-boost'} onClick={boost} aria-label="Boost">
           <Icon name="bolt" fill />{!!((usage?.boostsMonthlyLeft ?? 0) + (usage?.boostCredits ?? 0)) && <b className="mini-badge boost">{(usage?.boostsMonthlyLeft ?? 0) + (usage?.boostCredits ?? 0)}</b>}
-        </button>
-        <button className="act act-sm act-note" disabled={!deck.length} onClick={openNote} aria-label="Mensagem antes do match"><Icon name="chat" /></button>
+        </button>}
+        {isOn(catalog, 'messageBeforeMatch') && <button className="act act-sm act-note" disabled={!deck.length} onClick={openNote} aria-label="Mensagem antes do match"><Icon name="chat" /></button>}
       </div>
       {usage?.likesLeft != null && usage.likesLeft > 0 && usage.likesLeft <= 10 && <p className="muted center">{usage.likesLeft} curtidas restantes</p>}
       {toast && <div className="toast">{toast}</div>}
@@ -132,8 +137,8 @@ export default function Discover() {
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
             <h3>Mensagem para {noteFor.name}</h3>
             <p className="muted">Vai junto com sua curtida. Se der match, ela abre a conversa.</p>
-            <textarea rows={3} maxLength={140} autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Escreva algo que puxe assunto…" />
-            <small className="muted">{note.length}/140</small>
+            <textarea rows={3} maxLength={noteMax} autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Escreva algo que puxe assunto…" />
+            <small className="muted">{note.length}/{noteMax}</small>
             <button className="btn btn-primary" disabled={!note.trim()} onClick={() => { pendingNote.current = note.trim(); setNoteFor(null); topRef.current?.fling('like'); }}>Curtir com mensagem</button>
             <button className="btn btn-outline" disabled={!note.trim() || usage?.superlikesLeft === 0} onClick={() => { pendingNote.current = note.trim(); setNoteFor(null); topRef.current?.fling('superlike'); }}>⭐ Super Like com mensagem</button>
           </div>

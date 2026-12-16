@@ -6,26 +6,25 @@ import { z } from 'zod';
 import { one, q } from '../db.js';
 import { HttpError, parse, requireAuth, requireAdmin, type AuthedRequest } from '../lib.js';
 import { PACKS, PLAN_LABEL, currentPlan, getPrices, setPrices, type Plan, type PackId } from '../plans.js';
+import { cfg, applyPromo, promoActive, saveConfig, ConfigSchema, DEFAULT_CONFIG, FEATURES } from '../settings.js';
 
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 const APP_URL = process.env.APP_URL ?? 'http://localhost:5173';
 const r = Router();
 
-const PLAN_FEATURES: Record<Exclude<Plan, 'free'>, string[]> = {
-  plus: ['Curtidas ilimitadas', 'Voltar atrás ilimitado', 'Passaporte: procure em qualquer cidade', 'Modo Incógnito'],
-  gold: ['Tudo do Plus', 'Veja quem curtiu você', 'Destaques do dia', '5 Super Likes por semana', '1 Boost por mês'],
-  platinum: ['Tudo do Gold', 'Curtida prioritária: seja visto antes', 'Mensagem antes do match', 'Confirmação de leitura'],
-};
+
 
 r.get('/plans', async (_req, res) => {
   const PRICES = (await getPrices()).plans;
   const packPrices = (await getPrices()).packs;
+  const c = cfg();
   res.json({
     enabled: !!stripe,
     currency: 'BRL',
+    promo: promoActive(c) ? { percent: c.promo.percent, until: c.promo.until, label: c.promo.label } : null,
     plans: (['plus', 'gold', 'platinum'] as const).map((id) => ({
-      id, label: PLAN_LABEL[id], features: PLAN_FEATURES[id],
-      options: ([1, 6, 12] as const).map((months) => ({ months, priceCents: PRICES[id][months] })),
+      id, label: PLAN_LABEL[id], features: c.planFeatures[id],
+      options: ([1, 6, 12] as const).map((months) => ({ months, priceCents: applyPromo(PRICES[id][months], c), fullPriceCents: PRICES[id][months] })),
     })),
     packs: Object.entries(PACKS).map(([id, p]) => ({ id, label: p.label, priceCents: packPrices[id as PackId] })),
   });
@@ -34,6 +33,12 @@ r.get('/plans', async (_req, res) => {
 // ---------- Painel admin: editar preços (vale para novas compras; quem já assina mantém o preço até cancelar) ----------
 const cents = z.number().int().min(100, 'mínimo R$ 1,00').max(1_000_000, 'máximo R$ 10.000,00');
 const months = z.object({ 1: cents, 6: cents, 12: cents });
+// Configurações gerais (recursos, planos, limites, promoção, catálogo do perfil)
+r.get('/admin/config', requireAuth, requireAdmin, (_req, res) => res.json({ config: cfg(), defaults: DEFAULT_CONFIG, features: FEATURES }));
+r.put('/admin/config', requireAuth, requireAdmin, async (req, res) => {
+  const next = parse(ConfigSchema, req.body);
+  res.json({ config: await saveConfig(next, (req as AuthedRequest).userId), defaults: DEFAULT_CONFIG, features: FEATURES });
+});
 r.get('/admin/prices', requireAuth, requireAdmin, async (_req, res) => res.json(await getPrices()));
 r.put('/admin/prices', requireAuth, requireAdmin, async (req, res) => {
   const body = parse(z.object({
@@ -68,7 +73,7 @@ r.post('/checkout', requireAuth, async (req, res) => {
       quantity: 1,
       price_data: {
         currency: 'brl',
-        unit_amount: (await getPrices()).plans[body.plan][body.months],
+        unit_amount: applyPromo((await getPrices()).plans[body.plan][body.months]),
         recurring: { interval: 'month', interval_count: body.months },
         product_data: { name: `${PLAN_LABEL[body.plan]} — ${body.months} ${body.months === 1 ? 'mês' : 'meses'}` },
       },

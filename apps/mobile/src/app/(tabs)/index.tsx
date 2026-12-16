@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { api, hasPlan, type Profile } from '@/lib/api';
+import { api, canUse, isOn, planFor, PLAN_NAME, type Profile } from '@/lib/api';
+import { useCatalog } from '@/components/ProfileExtras';
 import { useSession } from '@/lib/session';
 import SwipeCard, { type SwipeAction, type SwipeCardHandle } from '@/components/SwipeCard';
 import { Btn, ProfileModal, notifyMsg, upsell } from '@/components/ui';
@@ -10,6 +11,7 @@ import { C, s } from '@/lib/theme';
 
 export default function Discover() {
   const { setMatchPopup, me } = useSession();
+  const catalog = useCatalog();
   const [deck, setDeck] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [info, setInfo] = useState<Profile | null>(null);
@@ -60,11 +62,12 @@ export default function Discover() {
   const boostActive = !!usage?.boostUntil && new Date(usage.boostUntil).getTime() > now;
   const boost = async () => {
     if (boostActive) return notifyMsg('Seu Boost está ativo: você é um dos perfis mais vistos da região por 30 minutos.');
-    try { await api('/boost', { body: {} }); notifyMsg('Boost ativado por 30 minutos ⚡'); refreshUsage(); }
+    try { await api('/boost', { body: {} }); notifyMsg(`Boost ativado por ${catalog?.limits.boostMinutes ?? 30} minutos ⚡`); refreshUsage(); }
     catch (e: any) { if (!upsell(e)) notifyMsg(e.message); }
   };
   const openNote = () => {
-    if (!hasPlan(me, 'platinum')) { upsell({ code: 'upgrade_platinum', message: 'Com o Platinum você manda uma mensagem junto com a curtida, antes do match.' }); return; }
+    const np = planFor(catalog, 'messageBeforeMatch');
+    if (!canUse(me, catalog, 'messageBeforeMatch')) { upsell({ code: `upgrade_${np}`, message: `Com o ${PLAN_NAME[np]} você manda uma mensagem junto com a curtida, antes do match.` }); return; }
     setNote(''); setNoteFor(deck[0]);
   };
   const sendNote = (a: SwipeAction) => { pendingNote.current = note.trim(); setNoteFor(null); topRef.current?.fling(a); };
@@ -77,7 +80,7 @@ export default function Discover() {
 
   return (
     <View style={[s.screen, { paddingHorizontal: 12 }]}>
-      {!!me?.passport && hasPlan(me, 'plus') && <Text style={st.passport} onPress={() => router.push('/profile?tab=settings')}>✈️ Passaporte: {me.passport.city} · Alterar</Text>}
+      {!!me?.passport && canUse(me, catalog, 'passport') && <Text style={st.passport} onPress={() => router.push('/profile?tab=settings')}>✈️ Passaporte: {me.passport.city} · Alterar</Text>}
       {me?.incognito && <Text style={st.passport}>🕶️ Incógnito: só quem você curtir vê seu perfil</Text>}
       <View style={{ flex: 1, marginTop: 4 }}>
         {loading && !deck.length && <View style={st.empty}><ActivityIndicator size="large" color={C.g2} /><Text style={s.muted}>Procurando pessoas perto de você…</Text></View>}
@@ -96,7 +99,7 @@ export default function Discover() {
             <Text style={s.h2}>Você curtiu todo mundo por agora</Text>
             <Text style={s.muted}>Novas curtidas em</Text>
             <Text style={{ fontSize: 30, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{clock}</Text>
-            <Btn title="Curtidas ilimitadas com o Plus" variant="gold" onPress={() => router.push('/premium?plan=plus')} style={{ paddingHorizontal: 24 }} />
+            <Btn title={`Curtidas ilimitadas com o ${PLAN_NAME[planFor(catalog, 'unlimitedLikes')]}`} variant="gold" onPress={() => router.push(`/premium?plan=${planFor(catalog, 'unlimitedLikes')}`)} style={{ paddingHorizontal: 24 }} />
           </View>
         )}
         {visible.map((p) => {
@@ -105,12 +108,12 @@ export default function Discover() {
         })}
       </View>
       <View style={st.actions}>
-        <Act icon="arrow-undo" color={C.gold} small onPress={rewind} />
+        {isOn(catalog, 'rewind') && <Act icon="arrow-undo" color={C.gold} small onPress={rewind} />}
         <Act icon="close" color={C.nope} onPress={() => topRef.current?.fling('pass')} disabled={!deck.length} />
-        <Act icon="star" color={C.super} small badge={superLeft} onPress={() => topRef.current?.fling('superlike')} disabled={!deck.length} />
+        {isOn(catalog, 'superlike') && <Act icon="star" color={C.super} small badge={superLeft} onPress={() => topRef.current?.fling('superlike')} disabled={!deck.length} />}
         <Act icon="heart" color={C.like} onPress={() => topRef.current?.fling('like')} disabled={!deck.length || outOfLikes} />
-        <Act icon="flash" color={boostActive ? '#fff' : C.boost} bg={boostActive ? C.boost : undefined} small badge={boosts} badgeColor={C.boost} onPress={boost} />
-        <Act icon="chatbubble-ellipses" color={C.fg} small onPress={openNote} disabled={!deck.length} />
+        {isOn(catalog, 'boost') && <Act icon="flash" color={boostActive ? '#fff' : C.boost} bg={boostActive ? C.boost : undefined} small badge={boosts} badgeColor={C.boost} onPress={boost} />}
+        {isOn(catalog, 'messageBeforeMatch') && <Act icon="chatbubble-ellipses" color={C.fg} small onPress={openNote} disabled={!deck.length} />}
       </View>
       {!me?.discoverable && <Text style={st.banner}>Seu perfil está oculto. Ative em Perfil → Configurações.</Text>}
       <Modal visible={!!noteFor} transparent animationType="slide" onRequestClose={() => setNoteFor(null)}>
@@ -118,8 +121,8 @@ export default function Discover() {
           <Pressable style={st.sheet} onPress={() => {}}>
             <Text style={s.h2}>Mensagem para {noteFor?.name}</Text>
             <Text style={s.muted}>Ela chega junto com a sua curtida, antes do match.</Text>
-            <TextInput style={[s.input, { minHeight: 90, marginTop: 10, textAlignVertical: 'top' }]} multiline maxLength={140} autoFocus value={note} onChangeText={setNote} placeholder="Escreva algo que puxe assunto…" placeholderTextColor={C.muted} />
-            <Text style={[s.muted, { textAlign: 'right' }]}>{note.length}/140</Text>
+            <TextInput style={[s.input, { minHeight: 90, marginTop: 10, textAlignVertical: 'top' }]} multiline maxLength={catalog?.limits.noteMaxChars ?? 140} autoFocus value={note} onChangeText={setNote} placeholder="Escreva algo que puxe assunto…" placeholderTextColor={C.muted} />
+            <Text style={[s.muted, { textAlign: 'right' }]}>{note.length}/{catalog?.limits.noteMaxChars ?? 140}</Text>
             <Btn title="Curtir com mensagem" disabled={!note.trim()} onPress={() => sendNote('like')} />
             <Btn title="⭐ Super Like com mensagem" variant="outline" disabled={!note.trim() || superLeft === 0} onPress={() => sendNote('superlike')} />
           </Pressable>

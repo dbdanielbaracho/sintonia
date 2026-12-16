@@ -6,6 +6,7 @@ import * as Location from 'expo-location';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { useCatalog } from '../lib/useCatalog';
 import { api, media, uploadPhoto, upgradePlanFor, GENDER_LABEL, GOALS, PLAN_NAME, goalLabel, type Gender, type Me, type Profile } from '../lib/api';
 import { useSession } from '../lib/session';
 import { C, GRAD, s } from '../lib/theme';
@@ -96,6 +97,7 @@ export type Draft = Pick<Me, 'name' | 'bio' | 'job' | 'school' | 'city' | 'inter
 export const draftFrom = (m: Me): Draft => ({ name: m.name, bio: m.bio, job: m.job, school: m.school, city: m.city, interests: m.interests, showMe: m.showMe, gender: m.gender, relationshipGoal: m.relationshipGoal });
 
 export function ProfileForm({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => void }) {
+  const catalog = useCatalog();
   const toggle = <T,>(l: T[], v: T) => (l.includes(v) ? l.filter((x) => x !== v) : [...l, v]);
   const genders = Object.keys(GENDER_LABEL) as Gender[];
   return (
@@ -112,7 +114,7 @@ export function ProfileForm({ draft, onChange }: { draft: Draft; onChange: (d: D
       <View style={s.chips}>{genders.map((g) => <Chip key={g} label={GENDER_LABEL[g]} on={draft.showMe.includes(g)} onPress={() => { const n = toggle(draft.showMe, g); if (n.length) onChange({ ...draft, showMe: n }); }} />)}</View>
       <Text style={s.label}>Interesses ({draft.interests.length}/10)</Text>
       <View style={s.chips}>
-        {[...new Set([...INTERESTS, ...draft.interests])].map((i) => (
+        {[...new Set([...(catalog?.interests ?? INTERESTS), ...draft.interests])].map((i) => (
           <Chip key={i} label={i} on={draft.interests.includes(i)} onPress={() => { const n = toggle(draft.interests, i); if (n.length <= 10) onChange({ ...draft, interests: n }); }} />
         ))}
       </View>

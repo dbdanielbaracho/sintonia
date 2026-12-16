@@ -1,19 +1,21 @@
 // Tela de assinatura no estilo Tinder: abas Plus / Gold / Platinum, escolha do período e compras avulsas.
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, hasPlan, PLAN_NAME, type Plan } from '../api';
+import { api, hasPlan, PLAN_NAME, type FeatureKey, type Plan } from '../api';
+import { useCatalog } from '../hooks/useCatalog';
 import { useSession } from '../session';
 
-interface PlanInfo { id: Exclude<Plan, 'free'>; label: string; features: string[]; options: { months: 1 | 6 | 12; priceCents: number }[] }
-interface Data { enabled: boolean; plans: PlanInfo[]; packs: { id: string; label: string; priceCents: number }[] }
+interface PlanInfo { id: Exclude<Plan, 'free'>; label: string; features: string[]; options: { months: 1 | 6 | 12; priceCents: number; fullPriceCents?: number }[] }
+interface Data { enabled: boolean; promo: { percent: number; until: string | null; label: string } | null; plans: PlanInfo[]; packs: { id: string; label: string; priceCents: number }[] }
 const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const GRAD: Record<string, string> = {
   plus: 'linear-gradient(135deg,#fd5068,#ff7854)', gold: 'linear-gradient(135deg,#f7c948,#e0a500)', platinum: 'linear-gradient(135deg,#4a4a4a,#111)',
 };
-const ALL_FEATURES: [string, Plan][] = [
-  ['Curtidas ilimitadas', 'plus'], ['Voltar atrás ilimitado', 'plus'], ['Passaporte para qualquer cidade', 'plus'], ['Modo Incógnito', 'plus'],
-  ['Veja quem curtiu você', 'gold'], ['Destaques do dia', 'gold'], ['5 Super Likes por semana', 'gold'], ['1 Boost grátis por mês', 'gold'],
-  ['Mensagem antes do match', 'platinum'], ['Curtida prioritária', 'platinum'], ['Confirmação de leitura', 'platinum'],
+// Tabela de comparação montada com o que o administrador configurou (plano de cada recurso e recursos ligados).
+const COMPARE: [FeatureKey, string][] = [
+  ['unlimitedLikes', 'Curtidas ilimitadas'], ['rewind', 'Voltar atrás ilimitado'], ['passport', 'Passaporte para qualquer cidade'],
+  ['incognito', 'Modo Incógnito'], ['likesYou', 'Veja quem curtiu você'], ['topPicks', 'Destaques do dia'],
+  ['messageBeforeMatch', 'Mensagem antes do match'], ['priorityLikes', 'Curtida prioritária'], ['readReceipts', 'Confirmação de leitura'],
 ];
 const RANK: Record<Plan, number> = { free: 0, plus: 1, gold: 2, platinum: 3 };
 
@@ -24,6 +26,7 @@ export default function Premium() {
   const [tab, setTab] = useState<Exclude<Plan, 'free'>>((params.get('plan') as any) || 'gold');
   const [months, setMonths] = useState<1 | 6 | 12>(6);
   const [error, setError] = useState('');
+  const catalog = useCatalog();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -45,6 +48,9 @@ export default function Premium() {
       {params.get('status') === 'success' && <p className="ok">Pagamento recebido! Seu plano é ativado em instantes.</p>}
       {current !== 'free' && <p className="ok">Você é <b>{PLAN_NAME[current]}</b>{me?.planUntil && ` até ${new Date(me.planUntil).toLocaleDateString('pt-BR')}`}.</p>}
 
+      {data?.promo && (
+        <div className="promo-banner">🔥 {data.promo.label || 'Promoção'}: <b>{data.promo.percent}% off</b>{data.promo.until && ` até ${new Date(data.promo.until).toLocaleDateString('pt-BR')}`}</div>
+      )}
       <div className="plan-tabs">
         {(['plus', 'gold', 'platinum'] as const).map((p) => (
           <button key={p} className={tab === p ? 'on' : ''} style={tab === p ? { background: GRAD[p] } : undefined} onClick={() => setTab(p)}>{PLAN_NAME[p]}</button>
@@ -61,6 +67,7 @@ export default function Premium() {
           {plan.options.map((o) => (
             <button key={o.months} className={months === o.months ? 'plan on' : 'plan'} onClick={() => setMonths(o.months)}>
               <b>{o.months} {o.months === 1 ? 'mês' : 'meses'}</b>
+              {o.fullPriceCents && o.fullPriceCents > o.priceCents && <s className="muted small">{brl(o.fullPriceCents)}</s>}
               <span className="price">{brl(o.priceCents / o.months)}<small>/mês</small></span>
               <small>{brl(o.priceCents)} {o.months === 1 ? 'por mês' : `a cada ${o.months} meses`}</small>
               {o.months === 6 && <i>Mais popular</i>}
@@ -84,9 +91,10 @@ export default function Premium() {
       <table className="compare">
         <thead><tr><th /><th>Plus</th><th>Gold</th><th>Platinum</th></tr></thead>
         <tbody>
-          {ALL_FEATURES.map(([f, min]) => (
-            <tr key={f}><td>{f}</td>{(['plus', 'gold', 'platinum'] as const).map((p) => <td key={p}>{RANK[p] >= RANK[min] ? '✓' : '—'}</td>)}</tr>
-          ))}
+          {COMPARE.filter(([k]) => catalog?.enabled[k] !== false).map(([k, label]) => {
+            const min = (catalog?.featurePlan[k] ?? 'plus') as Plan;
+            return <tr key={k}><td>{label}</td>{(['plus', 'gold', 'platinum'] as const).map((p) => <td key={p}>{RANK[p] >= RANK[min] ? '✓' : '—'}</td>)}</tr>;
+          })}
         </tbody>
       </table>
 

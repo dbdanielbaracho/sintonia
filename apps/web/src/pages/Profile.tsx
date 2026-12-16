@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, media, hasPlan, PLAN_NAME, type Me, type Profile } from '../api';
+import { api, media, canUse, isOn, planFor, PLAN_NAME, type Me, type Profile } from '../api';
+import { useCatalog } from '../hooks/useCatalog';
 import { useSession } from '../session';
 import PhotoManager from '../components/PhotoManager';
 import ProfileSheet from '../components/ProfileSheet';
@@ -11,6 +12,8 @@ import { EmailVerify } from './Auth';
 import { PromptsEditor, LifestyleEditor, AnthemEditor, VerifyFlow, extrasFrom, type Extras } from '../components/ProfileExtras';
 
 function PassportPicker({ me, setMe, flash }: { me: Me; setMe: (m: Me) => void; flash: (m: string) => void }) {
+  const catalog = useCatalog();
+  const pp = planFor(catalog, 'passport');
   const [q, setQ] = useState('');
   const [results, setResults] = useState<{ city: string; lat: number; lng: number }[]>([]);
   useEffect(() => {
@@ -29,9 +32,9 @@ function PassportPicker({ me, setMe, flash }: { me: Me; setMe: (m: Me) => void; 
         📍 Minha localização atual {me.city && <small>{me.city}</small>}
       </button>
       {me.passport && <button type="button" className="loc-option on">✈️ {me.passport.city}</button>}
-      <input placeholder={hasPlan(me, 'plus') ? '✈️ Passaporte: buscar outra cidade' : '✈️ Passaporte (Plus): buscar outra cidade'} value={q}
-        onFocus={() => !hasPlan(me, 'plus') && upsell({ code: 'upgrade_plus', message: 'Com o Passaporte você conversa com gente de qualquer cidade antes de viajar.' })}
-        onChange={(e) => setQ(e.target.value)} />
+      {isOn(catalog, 'passport') && <input placeholder={canUse(me, catalog, 'passport') ? '✈️ Passaporte: buscar outra cidade' : `✈️ Passaporte (${PLAN_NAME[pp]}): buscar outra cidade`} value={q}
+        onFocus={() => !canUse(me, catalog, 'passport') && upsell({ code: `upgrade_${pp}`, message: 'Com o Passaporte você conversa com gente de qualquer cidade antes de viajar.' })}
+        onChange={(e) => setQ(e.target.value)} />}
       {results.map((c) => <button type="button" key={`${c.lat},${c.lng}`} className="loc-option" onClick={() => choose(c)}>{c.city}</button>)}
     </div>
   );
@@ -39,6 +42,7 @@ function PassportPicker({ me, setMe, flash }: { me: Me; setMe: (m: Me) => void; 
 
 export default function ProfilePage() {
   const { me, setMe, logout } = useSession();
+  const catalog = useCatalog();
   const nav = useNavigate();
   const [params] = useSearchParams();
   const [tab, setTab] = useState<'edit' | 'settings'>(params.get('tab') === 'settings' ? 'settings' : 'edit');
@@ -85,7 +89,7 @@ export default function ProfilePage() {
         <div>
           <h2>{me.name}, {me.age} {me.verified && <VerifiedBadge />}</h2>
           <small className="muted">Perfil {Math.round((filled / 8) * 100)}% completo</small>
-          {!me.verified && (me.verificationPending
+          {!me.verified && isOn(catalog, 'verification') && (me.verificationPending
             ? <p className="muted small">🛡️ Verificação em análise</p>
             : <button className="link inline" onClick={() => setVerify(true)}>🛡️ Verificar meu perfil</button>)}
           <button className="link inline" onClick={() => setPreview(true)}>Ver como os outros me veem</button>
@@ -105,12 +109,12 @@ export default function ProfilePage() {
 
       {tab === 'edit' ? (
         <>
-          <h4 className="sec">Fotos <small className="muted">({me.photos.length}/9)</small></h4>
+          <h4 className="sec">Fotos <small className="muted">({me.photos.length}/{me.maxPhotos ?? 9})</small></h4>
           <PhotoManager />
           <ProfileFields draft={draft} onChange={setDraft} />
           <PromptsEditor value={extras.prompts} onChange={(prompts) => setExtras({ ...extras, prompts })} />
           <LifestyleEditor value={extras.lifestyle} height={extras.heightCm} onChange={(lifestyle) => setExtras({ ...extras, lifestyle })} onHeight={(heightCm) => setExtras({ ...extras, heightCm })} />
-          <AnthemEditor value={extras.anthem} onChange={(anthem) => setExtras({ ...extras, anthem })} />
+          {isOn(catalog, 'anthem') && <AnthemEditor value={extras.anthem} onChange={(anthem) => setExtras({ ...extras, anthem })} />}
           <button className="btn btn-primary sticky-save" onClick={() => save({ ...draft, ...extras, prompts: extras.prompts.filter((p) => p.a.trim()) })}>Salvar perfil</button>
         </>
       ) : (
@@ -128,7 +132,7 @@ export default function ProfilePage() {
           <PassportPicker me={me} setMe={setMe} flash={flash} />
           <button className="btn btn-outline" onClick={updateLocation}>Atualizar minha localização</button>
           <label>Distância máxima: <b>{prefs.maxDistanceKm} km</b>
-            <input type="range" min={1} max={160} value={prefs.maxDistanceKm} onChange={(e) => setPrefs({ ...prefs, maxDistanceKm: +e.target.value })} />
+            <input type="range" min={1} max={catalog?.limits.maxDistanceKm ?? 160} value={prefs.maxDistanceKm} onChange={(e) => setPrefs({ ...prefs, maxDistanceKm: +e.target.value })} />
           </label>
           <label>Idade: <b>{prefs.minAge} – {prefs.maxAge}{prefs.maxAge === 99 ? '+' : ''}</b>
             <div className="row">
@@ -143,11 +147,11 @@ export default function ProfilePage() {
           <button className="btn btn-primary" onClick={() => save(prefs)}>Salvar preferências</button>
 
           <h4>Privacidade</h4>
-          <label className="switch">
+          {isOn(catalog, 'incognito') && <label className="switch">
             <input type="checkbox" checked={me.incognito} onChange={(e) => save({ incognito: e.target.checked })} />
-            <span>🕶️ Modo Incógnito <small className="muted">— só quem você curtir vê seu perfil (Plus)</small></span>
-          </label>
-          <p className="muted small">📵 Bloquear contatos da agenda: disponível no app para celular.</p>
+            <span>🕶️ Modo Incógnito <small className="muted">— só quem você curtir vê seu perfil ({PLAN_NAME[planFor(catalog, 'incognito')]})</small></span>
+          </label>}
+          {isOn(catalog, 'contactsBlock') && <p className="muted small">📵 Bloquear contatos da agenda: disponível no app para celular.</p>}
 
           <h4>Bloqueados</h4>
           {blocked.length === 0 ? <p className="muted">Ninguém bloqueado.</p> : blocked.map((b) => (

@@ -8,18 +8,12 @@ export type Plan = 'free' | 'plus' | 'gold' | 'platinum';
 export const RANK: Record<Plan, number> = { free: 0, plus: 1, gold: 2, platinum: 3 };
 export const PLAN_LABEL: Record<Plan, string> = { free: 'Grátis', plus: 'Sintonia Plus', gold: 'Sintonia Gold', platinum: 'Sintonia Platinum' };
 
-export const FEATURE_PLAN = {
-  unlimitedLikes: 'plus',
-  rewind: 'plus',
-  passport: 'plus',
-  incognito: 'plus',
-  likesYou: 'gold',
-  topPicks: 'gold',
-  priorityLikes: 'platinum',
-  messageBeforeMatch: 'platinum',
-  readReceipts: 'platinum',
-} as const satisfies Record<string, Plan>;
-export type Feature = keyof typeof FEATURE_PLAN;
+import { cfg, FEATURES, type FeatureKey } from './settings.js';
+// Qual plano libera cada recurso: definido no painel admin (Configurações → Recursos).
+export type Feature = FeatureKey;
+export const featurePlan = (f: Feature): Plan => ((cfg().featurePlan as Record<string, Plan>)[f] ?? 'free');
+export const FEATURE_PLAN_NOW = () => cfg().featurePlan;
+export const enabled = (f: Feature) => cfg().enabled[f] !== false;
 
 export function currentPlan(u: { plan?: string | null; plan_until?: string | Date | null }): Plan {
   const p = (u.plan ?? 'free') as Plan;
@@ -28,17 +22,23 @@ export function currentPlan(u: { plan?: string | null; plan_until?: string | Dat
   return p;
 }
 
-export const has = (u: any, f: Feature) => RANK[currentPlan(u)] >= RANK[FEATURE_PLAN[f]];
+export const has = (u: any, f: Feature) => enabled(f) && RANK[currentPlan(u)] >= RANK[featurePlan(f)];
 
-export function requireFeature(u: any, f: Feature, message: string) {
-  if (!has(u, f)) throw new HttpError(402, message, `upgrade_${FEATURE_PLAN[f]}`);
+export function requireEnabled(f: Feature) {
+  if (!enabled(f)) throw new HttpError(403, `${FEATURES[f].label} está desativado no momento.`, 'feature_disabled');
+}
+export function requireFeature(u: any, f: Feature, _legacyMessage?: string) {
+  requireEnabled(f);
+  const p = featurePlan(f);
+  if (!has(u, f)) throw new HttpError(402, `${FEATURES[f].label} é um recurso do ${PLAN_LABEL[p]}.`, `upgrade_${p}`);
 }
 
 // Cotas (iguais em espírito às do Tinder)
-export const FREE_LIKES_PER_12H = 50;
-export const SUPERLIKES_PER_WEEK = (u: any) => (RANK[currentPlan(u)] >= RANK.gold ? 5 : 1);
-export const BOOSTS_PER_MONTH = (u: any) => (RANK[currentPlan(u)] >= RANK.gold ? 1 : 0);
-export const TOP_PICKS_PER_DAY = 10;
+// Cotas: definidas no painel admin (Configurações → Limites).
+export const FREE_LIKES = () => cfg().limits.freeLikes;
+export const SUPERLIKES_PER_WEEK = (u: any) => (enabled('superlike') ? cfg().limits.superlikesWeekly[currentPlan(u)] : 0);
+export const BOOSTS_PER_MONTH = (u: any) => (enabled('boost') ? cfg().limits.boostsMonthly[currentPlan(u)] : 0);
+export const TOP_PICKS_PER_DAY = () => cfg().limits.topPicksPerDay;
 
 // Preços padrão em centavos (BRL). Os preços em uso ficam na tabela settings e são editados no painel admin.
 export const PRICES: Record<Exclude<Plan, 'free'>, Record<1 | 6 | 12, number>> = {

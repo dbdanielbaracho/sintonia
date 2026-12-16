@@ -10,6 +10,7 @@ import { rateLimit } from 'express-rate-limit';
 import { Server } from 'socket.io';
 import { HttpError, requireAuth, verifyAccess } from './lib.js';
 import { one } from './db.js';
+import { cfg, startConfigRefresh } from './settings.js';
 import { setIO, emitTo, notify } from './realtime.js';
 import { readPhoto } from './storage.js';
 import authRoutes from './routes/auth.js';
@@ -114,6 +115,7 @@ io.on('connection', (socket) => {
   for (const ev of ['call:invite', 'call:accept', 'call:reject', 'call:end', 'call:signal'] as const) {
     socket.on(ev, async (p: { matchId: string; [k: string]: unknown }) => {
       try {
+        if (ev === 'call:invite' && !cfg().enabled.video) return;
         const m = await loadMatch(String(p.matchId), userId);
         if (ev === 'call:invite') {
           const me = await one<{ name: string }>('SELECT name FROM users WHERE id=$1', [userId]);
@@ -132,4 +134,5 @@ io.on('connection', (socket) => {
 });
 
 const port = Number(process.env.PORT ?? 4000);
+startConfigRefresh();
 server.listen(port, () => console.log(`[api] Sintonia ouvindo na porta ${port}`));

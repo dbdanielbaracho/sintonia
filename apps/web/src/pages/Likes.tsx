@@ -1,7 +1,8 @@
 // Aba "Curtidas" do Tinder: "X curtidas" e "Destaques" (Top Picks). As duas são do Gold.
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, media, type Profile } from '../api';
+import { api, media, isOn, planFor, PLAN_NAME, type Profile } from '../api';
+import { useCatalog } from '../hooks/useCatalog';
 import { useSession } from '../session';
 import ProfileSheet from '../components/ProfileSheet';
 import { upsell } from '../components/Paywall';
@@ -15,6 +16,8 @@ export default function Likes() {
   const { setMatchPopup } = useSession();
   const nav = useNavigate();
   const [tab, setTab] = useState<'likes' | 'picks'>('likes');
+  const catalog = useCatalog();
+  const need = planFor(catalog, tab === 'likes' ? 'likesYou' : 'topPicks');
   const [likes, setLikes] = useState<ListData | null>(null);
   const [picks, setPicks] = useState<ListData | null>(null);
   const [info, setInfo] = useState<Profile | null>(null);
@@ -39,15 +42,15 @@ export default function Likes() {
     <div className="page">
       <div className="tabs-top">
         <button className={tab === 'likes' ? 'on' : ''} onClick={() => setTab('likes')}>{likes?.count ?? 0} curtidas</button>
-        <button className={tab === 'picks' ? 'on' : ''} onClick={() => setTab('picks')}>Destaques</button>
+        {isOn(catalog, 'topPicks') && <button className={tab === 'picks' ? 'on' : ''} onClick={() => setTab('picks')}>Destaques</button>}
       </div>
       {!data ? <p className="muted">Carregando…</p> : data.locked ? (
         <div className="locked">
           <p className="muted">{tab === 'likes'
-            ? 'Assine o Gold para ver quem já curtiu você e dar match na hora.'
-            : 'Os Destaques são escolhidos todo dia para você. Assine o Gold para ver e curtir.'}</p>
+            ? `Assine o ${PLAN_NAME[need]} para ver quem já curtiu você e dar match na hora.`
+            : `Os Destaques são escolhidos todo dia para você. Assine o ${PLAN_NAME[need]} para ver e curtir.`}</p>
           <div className="blur-grid">{Array.from({ length: Math.min(Math.max(data.count, 2), 6) }).map((_, i) => <div key={i} className="blur-card" />)}</div>
-          <button className="btn btn-gold" onClick={() => nav('/premium?plan=gold')}>{tab === 'likes' ? 'Ver quem me curtiu' : 'Desbloquear Destaques'}</button>
+          <button className="btn btn-gold" onClick={() => nav(`/premium?plan=${need}`)}>{tab === 'likes' ? 'Ver quem me curtiu' : 'Desbloquear Destaques'}</button>
         </div>
       ) : data.users.length === 0 ? (
         <p className="muted">{tab === 'likes' ? 'Ainda não há novas curtidas. Capriche nas fotos e na bio!' : 'Você já viu todos os Destaques de hoje. Volte amanhã!'}</p>
@@ -62,7 +65,7 @@ export default function Likes() {
                 <div className="like-name">{u.name}, {u.age} {u.verified && <VerifiedBadge size={16} />}{u.reason && <small>{u.reason}</small>}</div>
                 <div className="like-actions" onClick={(e) => e.stopPropagation()}>
                   <button onClick={() => act(u, 'pass')} aria-label="Não"><Icon name="x" /></button>
-                  {tab === 'picks' && <button onClick={() => act(u, 'superlike')} aria-label="Super Like" className="super"><Icon name="star" fill /></button>}
+                  {tab === 'picks' && isOn(catalog, 'superlike') && <button onClick={() => act(u, 'superlike')} aria-label="Super Like" className="super"><Icon name="star" fill /></button>}
                   <button onClick={() => act(u, 'like')} aria-label="Curtir"><Icon name="heart" fill /></button>
                 </div>
               </div>

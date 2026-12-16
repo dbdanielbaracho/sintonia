@@ -6,6 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { api, media, type Profile } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { Btn, ProfileModal, VerifiedBadge, upsell } from '@/components/ui';
+import { useCatalog } from '@/components/ProfileExtras';
+import { isOn, planFor, PLAN_NAME } from '@/lib/api';
 import { C, s } from '@/lib/theme';
 
 type Liker = Profile & { superlikedYou?: boolean };
@@ -14,6 +16,7 @@ interface ListData { count: number; locked: boolean; users: Liker[] }
 // Aba "Curtidas" do Tinder: "X curtidas" (Gold) e "Destaques" do dia (Gold).
 export default function Likes() {
   const { setMatchPopup } = useSession();
+  const catalog = useCatalog();
   const [tab, setTab] = useState<'likes' | 'picks'>('likes');
   const [likes, setLikes] = useState<ListData | null>(null);
   const [picks, setPicks] = useState<ListData | null>(null);
@@ -38,7 +41,7 @@ export default function Likes() {
   return (
     <View style={[s.screen, s.pad]}>
       <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: C.line, marginHorizontal: -18, marginTop: -8 }}>
-        {(['likes', 'picks'] as const).map((t) => (
+        {(['likes', 'picks'] as const).filter((t) => t === 'likes' || isOn(catalog, 'topPicks')).map((t) => (
           <Pressable key={t} onPress={() => setTab(t)} style={{ flex: 1, padding: 12, borderBottomWidth: 3, borderColor: tab === t ? C.gold : 'transparent' }}>
             <Text style={{ textAlign: 'center', fontWeight: '700', color: tab === t ? C.fg : C.muted }}>{t === 'likes' ? `${likes?.count ?? 0} curtidas` : 'Destaques'}</Text>
           </Pressable>
@@ -51,8 +54,8 @@ export default function Likes() {
               <View key={i} style={{ width: '46%', aspectRatio: 3 / 4, borderRadius: 14, backgroundColor: i % 2 ? '#f9c4df' : '#e5c6f7' }} />
             ))}
           </View>
-          <Text style={{ textAlign: 'center', marginTop: 16 }}>{tab === 'likes' ? 'Assine o Gold para ver quem já curtiu você e dar match na hora.' : 'Os Destaques são escolhidos todo dia para você. Assine o Gold para ver e curtir.'}</Text>
-          <Btn title={tab === 'likes' ? 'Ver quem me curtiu' : 'Desbloquear Destaques'} variant="gold" onPress={() => router.push('/premium?plan=gold')} style={{ paddingHorizontal: 30 }} />
+          <Text style={{ textAlign: 'center', marginTop: 16 }}>{tab === 'likes' ? `Assine o ${PLAN_NAME[planFor(catalog, 'likesYou')]} para ver quem já curtiu você e dar match na hora.` : `Os Destaques são escolhidos todo dia para você. Assine o ${PLAN_NAME[planFor(catalog, 'topPicks')]} para ver e curtir.`}</Text>
+          <Btn title={tab === 'likes' ? 'Ver quem me curtiu' : 'Desbloquear Destaques'} variant="gold" onPress={() => router.push(`/premium?plan=${planFor(catalog, tab === 'likes' ? 'likesYou' : 'topPicks')}`)} style={{ paddingHorizontal: 30 }} />
         </View>
       ) : (
         <FlatList

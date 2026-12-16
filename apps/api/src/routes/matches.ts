@@ -4,7 +4,8 @@ import { one, q } from '../db.js';
 import { HttpError, parse, type AuthedRequest } from '../lib.js';
 import { photosFor, publicProfile } from '../profiles.js';
 import { emitTo, notify } from '../realtime.js';
-import { has } from '../plans.js';
+import { has, requireEnabled } from '../plans.js';
+import { cfg } from '../settings.js';
 import { isAllowedGif } from '../external.js';
 
 const r = Router();
@@ -78,11 +79,13 @@ export function serializeMsg(m: any, showRead = true) {
 
 export async function sendMessage(matchId: string, senderId: string, rawBody: unknown, rawGif?: unknown) {
   const { body, gifUrl } = parse(
-    z.object({ body: z.string().trim().max(2000).default(''), gifUrl: z.string().url().max(500).optional() })
+    z.object({ body: z.string().trim().max(5000).default(''), gifUrl: z.string().url().max(500).optional() })
       .refine((v) => v.body.length > 0 || v.gifUrl, 'mensagem vazia'),
     { body: rawBody ?? '', gifUrl: rawGif || undefined },
   );
   if (gifUrl && !isAllowedGif(gifUrl)) throw new HttpError(400, 'GIF inválido');
+  if (gifUrl) requireEnabled('gifs');
+  if (body.length > cfg().limits.messageMaxChars) throw new HttpError(400, `A mensagem pode ter até ${cfg().limits.messageMaxChars} caracteres`);
   const m = await loadMatch(matchId, senderId);
   const msg = await one(
     'INSERT INTO messages(match_id, sender_id, body, gif_url) VALUES ($1,$2,$3,$4) RETURNING *',

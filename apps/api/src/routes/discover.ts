@@ -5,8 +5,9 @@ import { one, q, tx } from '../db.js';
 import { HttpError, parse, ageFrom, type AuthedRequest } from '../lib.js';
 import { DISTANCE_SQL, photosFor, publicProfile, isBlockedEitherWay } from '../profiles.js';
 import { emitTo, notify } from '../realtime.js';
+import { cfg } from '../settings.js';
 import {
-  has, requireFeature, currentPlan, FREE_LIKES_PER_12H, SUPERLIKES_PER_WEEK, BOOSTS_PER_MONTH, TOP_PICKS_PER_DAY,
+  has, requireFeature, requireEnabled, currentPlan, FREE_LIKES, SUPERLIKES_PER_WEEK, BOOSTS_PER_MONTH, TOP_PICKS_PER_DAY,
 } from '../plans.js';
 
 const r = Router();
@@ -73,17 +74,17 @@ r.get('/discover', async (req, res) => {
 async function usage(me: any) {
   const row = (await one<{ likes: number; first_like: string | null; superlikes: number; boosts: number }>(
     `SELECT
-       (SELECT count(*)::int FROM swipes WHERE swiper_id=$1 AND action='like' AND created_at > now() - interval '12 hours') likes,
-       (SELECT min(created_at) FROM swipes WHERE swiper_id=$1 AND action='like' AND created_at > now() - interval '12 hours') first_like,
+       (SELECT count(*)::int FROM swipes WHERE swiper_id=$1 AND action='like' AND created_at > now() - make_interval(hours => $2)) likes,
+       (SELECT min(created_at) FROM swipes WHERE swiper_id=$1 AND action='like' AND created_at > now() - make_interval(hours => $2)) first_like,
        (SELECT count(*)::int FROM swipes WHERE swiper_id=$1 AND action='superlike' AND created_at > now() - interval '7 days') superlikes,
        (SELECT count(*)::int FROM boosts WHERE user_id=$1 AND source='plan' AND started_at > date_trunc('month', now())) boosts`,
-    [me.id],
+    [me.id, cfg().limits.likesWindowHours],
   ))!;
   const unlimited = has(me, 'unlimitedLikes');
   return {
     plan: currentPlan(me),
-    likesLeft: unlimited ? null : Math.max(0, FREE_LIKES_PER_12H - row.likes),
-    likesResetAt: unlimited || !row.first_like ? null : new Date(new Date(row.first_like).getTime() + 12 * 3600_000).toISOString(),
+    likesLeft: unlimited ? null : Math.max(0, FREE_LIKES() - row.likes),
+    likesResetAt: unlimited || !row.first_like ? null : new Date(new Date(row.first_like).getTime() + cfg().limits.likesWindowHours * 3600_000).toISOString(),
     superlikesWeeklyLeft: Math.max(0, SUPERLIKES_PER_WEEK(me) - row.superlikes),
     superlikeCredits: me.superlike_credits as number,
     superlikesLeft: Math.max(0, SUPERLIKES_PER_WEEK(me) - row.superlikes) + me.superlike_credits,
@@ -103,7 +104,7 @@ r.post('/swipes', async (req, res) => {
     z.object({
       targetId: z.string().uuid(),
       action: z.enum(['like', 'pass', 'superlike']),
-      note: z.string().trim().min(1).max(140).optional(),
+      note: z.string().trim().min(1).max(cfg().limits.noteMaxChars).optional(),
     }),
     req.body,
   );
@@ -119,6 +120,7 @@ r.post('/swipes', async (req, res) => {
     throw new HttpError(429, 'Você usou todas as curtidas. Elas voltam em algumas horas — ou assine o Plus para curtidas ilimitadas.', 'out_of_likes');
   let useCredit = false;
   if (action === 'superlike') {
+    requireEnabled('superlike');
     if (u.superlikesWeeklyLeft === 0) {
       if (u.superlikeCredits > 0) useCredit = true;
       else throw new HttpError(429, 'Sem Super Likes. Compre mais ou assine o Gold para ganhar 5 por semana.', 'out_of_superlikes');
@@ -187,6 +189,7 @@ r.post('/swipes/rewind', async (req, res) => {
 
 // ---------- Curtidas recebidas ("Curtidas" / Likes You) ----------
 r.get('/likes', async (req, res) => {
+  requireEnabled('likesYou');
   const me = await one('SELECT * FROM users WHERE id=$1', [uid(req)]);
   const rows = await q(
     `SELECT u.*, s.action, s.note, s.created_at AS liked_at
@@ -207,6 +210,7 @@ r.get('/likes', async (req, res) => {
 
 // ---------- Destaques do dia (Top Picks) ----------
 r.get('/top-picks', async (req, res) => {
+  requireEnabled('topPicks');
   const me = await loadMe(uid(req));
   const today = new Date().toISOString().slice(0, 10);
   let picks = await q<{ pick_id: string; reason: string }>('SELECT pick_id, reason FROM top_picks WHERE user_id=$1 AND day=$2', [me.id, today]);
@@ -229,7 +233,7 @@ r.get('/top-picks', async (req, res) => {
         : u.relationship_goal && u.relationship_goal === me.relationship_goal ? 'Procura o mesmo que você'
         : u.verified ? 'Perfil verificado' : u.job ? 'Perfil completo' : 'Escolhido para você';
       return { id: u.id as string, score, reason };
-    }).sort((a, b) => b.score - a.score).slice(0, TOP_PICKS_PER_DAY);
+    }).sort((a, b) => b.score - a.score).slice(0, TOP_PICKS_PER_DAY());
     for (const s of scored)
       await q('INSERT INTO top_picks(user_id, pick_id, day, reason) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [me.id, s.id, today, s.reason]);
     picks = scored.map((s) => ({ pick_id: s.id, reason: s.reason }));
@@ -250,6 +254,7 @@ r.get('/top-picks', async (req, res) => {
 
 // ---------- Boost: aparece primeiro por 30 minutos ----------
 r.post('/boost', async (req, res) => {
+  requireEnabled('boost');
   const me = await one('SELECT * FROM users WHERE id=$1', [uid(req)]);
   const u = await usage(me);
   if (u.boostUntil) throw new HttpError(409, 'Seu Boost já está ativo');
@@ -258,7 +263,7 @@ r.post('/boost', async (req, res) => {
   const row = await tx(async (c) => {
     if (source === 'credit') await c.query('UPDATE users SET boost_credits = boost_credits - 1 WHERE id=$1', [me.id]);
     await c.query('INSERT INTO boosts(user_id, source) VALUES ($1,$2)', [me.id, source]);
-    return (await c.query(`UPDATE users SET boost_until = now() + interval '30 minutes' WHERE id=$1 RETURNING boost_until`, [me.id])).rows[0];
+    return (await c.query(`UPDATE users SET boost_until = now() + make_interval(mins => $2) WHERE id=$1 RETURNING boost_until`, [me.id, cfg().limits.boostMinutes])).rows[0];
   });
   res.json({ boostUntil: row.boost_until });
 });

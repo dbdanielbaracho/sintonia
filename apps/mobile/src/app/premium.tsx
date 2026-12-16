@@ -5,7 +5,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api, hasPlan, PLAN_COLOR, PLAN_NAME, PLAN_RANK, type Plan } from '@/lib/api';
+import { api, hasPlan, PLAN_COLOR, PLAN_NAME, PLAN_RANK, type FeatureKey, type Plan } from '@/lib/api';
+import { useCatalog } from '@/lib/useCatalog';
 import { useSession } from '@/lib/session';
 import { Btn, notifyMsg } from '@/components/ui';
 import { C, s } from '@/lib/theme';
@@ -19,14 +20,15 @@ const PITCH: Record<Paid, string> = {
   gold: 'Veja quem já curtiu você e dê match na hora.',
   platinum: 'Seja visto primeiro e mande mensagem antes do match.',
 };
-const FEATURES: [string, Plan][] = [
-  ['Curtidas ilimitadas', 'plus'], ['Voltar atrás ilimitado', 'plus'], ['Passaporte', 'plus'], ['Modo Incógnito', 'plus'],
-  ['Veja quem curtiu você', 'gold'], ['Destaques do dia', 'gold'], ['5 Super Likes por semana', 'gold'], ['1 Boost por mês', 'gold'],
-  ['Mensagem antes do match', 'platinum'], ['Curtida prioritária', 'platinum'], ['Confirmação de leitura', 'platinum'],
+const COMPARE: [FeatureKey, string][] = [
+  ['unlimitedLikes', 'Curtidas ilimitadas'], ['rewind', 'Voltar atrás ilimitado'], ['passport', 'Passaporte'], ['incognito', 'Modo Incógnito'],
+  ['likesYou', 'Veja quem curtiu você'], ['topPicks', 'Destaques do dia'], ['messageBeforeMatch', 'Mensagem antes do match'],
+  ['priorityLikes', 'Curtida prioritária'], ['readReceipts', 'Confirmação de leitura'],
 ];
 
 export default function Premium() {
   const { me, reloadMe } = useSession();
+  const catalog = useCatalog();
   const params = useLocalSearchParams<{ plan?: string; pack?: string }>();
   const [data, setData] = useState<Data | null>(null);
   const [tab, setTab] = useState<Paid>((['plus', 'gold', 'platinum'].includes(params.plan ?? '') ? params.plan : 'gold') as Paid);
@@ -84,7 +86,8 @@ export default function Premium() {
         <Text style={[s.muted, { fontSize: 12, marginTop: 10, textAlign: 'center' }]}>Renova automaticamente. Cancele quando quiser. Direito de arrependimento de 7 dias. Depois de pagar, volte ao app.</Text>
 
         <Text style={s.h4}>O que vem no {PLAN_NAME[tab]}</Text>
-        {FEATURES.map(([f, min]) => {
+        {COMPARE.filter(([k]) => catalog?.enabled[k] !== false).map(([k, f]) => {
+          const min = (catalog?.featurePlan[k] ?? 'plus') as Plan;
           const ok = PLAN_RANK[tab] >= PLAN_RANK[min];
           return (
             <View key={f} style={[s.row, { paddingVertical: 9, borderBottomWidth: 1, borderColor: C.line }]}>
