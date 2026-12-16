@@ -1,0 +1,65 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { SessionProvider, useSession } from './session';
+import Auth from './pages/Auth';
+import Onboarding from './pages/Onboarding';
+import Discover from './pages/Discover';
+import Likes from './pages/Likes';
+import Matches from './pages/Matches';
+import Chat from './pages/Chat';
+import ProfilePage from './pages/Profile';
+import Premium from './pages/Premium';
+import Admin from './pages/Admin';
+import MatchModal from './components/MatchModal';
+import { Icon } from './components/Icon';
+import './styles.css';
+
+function Shell() {
+  const { me, loading, unread } = useSession();
+  const loc = useLocation();
+  if (loading) return <div className="center-screen"><div className="logo-pulse">💞</div></div>;
+  if (!me) return <Auth />;
+  if (!me.onboarded) return <Onboarding />;
+  const inChat = loc.pathname.startsWith('/chat/');
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <span className="brand">sintonia</span>
+        {!me.isPremium && <NavLink to="/premium" className="premium-pill">Premium ✦</NavLink>}
+      </header>
+      <main className={inChat ? 'main main-chat' : 'main'}>
+        <Routes>
+          <Route path="/" element={<Discover />} />
+          <Route path="/likes" element={<Likes />} />
+          <Route path="/matches" element={<Matches />} />
+          <Route path="/chat/:matchId" element={<Chat />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/premium" element={<Premium />} />
+          <Route path="/admin" element={me.isAdmin ? <Admin /> : <Navigate to="/" />} />
+          <Route path="*" element={<Navigate to="/" />} />
+        </Routes>
+      </main>
+      {!inChat && (
+        <nav className="tabbar">
+          <NavLink to="/" end><Icon name="flame" /><span>Descobrir</span></NavLink>
+          <NavLink to="/likes"><Icon name="star" /><span>Curtidas</span></NavLink>
+          <NavLink to="/matches"><Icon name="chat" /><span>Conversas</span>{unread > 0 && <b className="badge">{unread}</b>}</NavLink>
+          <NavLink to="/profile"><Icon name="user" /><span>Perfil</span></NavLink>
+        </nav>
+      )}
+      <MatchModal />
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <SessionProvider>
+        <Shell />
+      </SessionProvider>
+    </BrowserRouter>
+  </StrictMode>,
+);

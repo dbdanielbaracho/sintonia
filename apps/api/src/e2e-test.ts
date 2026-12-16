@@ -1,0 +1,113 @@
+// Teste ponta a ponta: cadastro → foto → localização → swipe → match → chat em tempo real.
+// Uso: com a API rodando, `API_URL=http://localhost:4000 npm test -w apps/api`
+import { io } from 'socket.io-client';
+
+const API = process.env.API_URL ?? 'http://localhost:4000';
+let failures = 0;
+const ok = (cond: unknown, msg: string) => {
+  console.log(`${cond ? '✓' : '✗'} ${msg}`);
+  if (!cond) failures++;
+};
+
+async function call(path: string, opts: { method?: string; token?: string; body?: any; form?: FormData } = {}) {
+  const res = await fetch(API + '/api' + path, {
+    method: opts.method ?? (opts.body || opts.form ? 'POST' : 'GET'),
+    headers: {
+      ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+      ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: opts.form ?? (opts.body ? JSON.stringify(opts.body) : undefined),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+// PNG 1x1
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+async function makeUser(tag: string, gender: string, showMe: string[]) {
+  const email = `e2e-${tag}-${Date.now()}@test.dev`;
+  const reg = await call('/auth/register', { body: { email, password: 'senha-forte-1', name: tag, birthdate: '1995-05-10', gender } });
+  ok(reg.status === 201, `cadastro ${tag}`);
+  const token = reg.data.accessToken;
+  const form = new FormData();
+  form.append('photo', new Blob([PNG], { type: 'image/png' }), 'a.png');
+  const up = await call('/me/photos', { token, form });
+  ok(up.status === 201 && up.data.photos.length === 1, `upload de foto ${tag}`);
+  await call('/me', { method: 'PATCH', token, body: { showMe, bio: 'oi', maxDistanceKm: 100 } });
+  const loc = await call('/me/location', { method: 'PUT', token, body: { lat: -23.56, lng: -46.65 } });
+  ok(loc.data.onboarded === true, `onboarding completo ${tag}`);
+  return { token, id: reg.data.user.id as string, refresh: reg.data.refreshToken as string, email };
+}
+
+async function main() {
+  const minor = await call('/auth/register', { body: { email: `kid${Date.now()}@t.dev`, password: '12345678', name: 'x', birthdate: '2012-01-01', gender: 'man' } });
+  ok(minor.status === 403, 'bloqueia menores de 18');
+
+  const a = await makeUser('Alice', 'woman', ['man']);
+  const b = await makeUser('Bruno', 'man', ['woman']);
+
+  const dA = await call('/discover', { token: a.token });
+  ok(dA.data.some((p: any) => p.id === b.id), 'Alice vê Bruno na descoberta');
+  const dB = await call('/discover', { token: b.token });
+  ok(dB.data.some((p: any) => p.id === a.id), 'Bruno vê Alice na descoberta');
+
+  const sockB = io(API, { auth: { token: b.token }, transports: ['websocket'] });
+  const sockA = io(API, { auth: { token: a.token }, transports: ['websocket'] });
+  await Promise.all([sockA, sockB].map((s) => new Promise((r) => s.on('connect', () => r(null)))));
+  const matchEvent = new Promise<any>((r) => sockB.once('match:new', r));
+
+  const s1 = await call('/swipes', { token: a.token, body: { targetId: b.id, action: 'like' } });
+  ok(s1.data.matched === false, 'like de Alice ainda não é match');
+  const dup = await call('/swipes', { token: a.token, body: { targetId: b.id, action: 'like' } });
+  ok(dup.status === 409, 'swipe duplicado é recusado');
+  const s2 = await call('/swipes', { token: b.token, body: { targetId: a.id, action: 'superlike' } });
+  ok(s2.data.matched === true, 'super like de Bruno gera match');
+  const evt = await matchEvent;
+  ok(evt.matchId === s2.data.matchId, 'evento match:new em tempo real');
+
+  const matchId = s2.data.matchId;
+  const gotMsg = new Promise<any>((r) => sockB.once('message:new', r));
+  const ack: any = await new Promise((r) => sockA.emit('message:send', { matchId, body: 'Oi Bruno!' }, r));
+  ok(ack.ok, 'mensagem enviada via socket');
+  ok((await gotMsg).body === 'Oi Bruno!', 'Bruno recebe a mensagem em tempo real');
+
+  const list = await call('/matches', { token: b.token });
+  ok(list.data[0]?.unread === 1, 'contador de não lidas');
+  const readEvt = new Promise<any>((r) => sockA.once('message:read', r));
+  await call(`/matches/${matchId}/read`, { token: b.token, body: {} });
+  ok((await readEvt).matchId === matchId, 'confirmação de leitura em tempo real');
+
+  const hist = await call(`/matches/${matchId}/messages`, { token: a.token });
+  ok(hist.data.messages.length === 1, 'histórico do chat');
+
+  const stranger = await makeUser('Carla', 'woman', ['man']);
+  const forbidden = await call(`/matches/${matchId}/messages`, { token: stranger.token });
+  ok(forbidden.status === 404, 'terceiros não leem o chat');
+
+  const rew = await call('/swipes/rewind', { token: a.token, body: {} });
+  ok(rew.status === 402, 'rewind exige Premium');
+  const likes = await call('/likes', { token: stranger.token });
+  ok(likes.data.locked === true, '"quem curtiu" bloqueado no grátis');
+
+  const rep = await call('/reports', { token: a.token, body: { userId: b.id, reason: 'spam' } });
+  ok(rep.status === 201, 'denúncia registrada');
+  const after = await call('/matches', { token: a.token });
+  ok(after.data.length === 0, 'denúncia desfaz o match');
+  const d2 = await call('/discover', { token: b.token });
+  ok(!d2.data.some((p: any) => p.id === a.id), 'bloqueado some da descoberta');
+
+  const ref = await call('/auth/refresh', { body: { refreshToken: a.refresh } });
+  ok(ref.status === 200 && ref.data.accessToken, 'refresh token rotaciona');
+  const reuse = await call('/auth/refresh', { body: { refreshToken: a.refresh } });
+  ok(reuse.status === 401, 'refresh antigo é invalidado');
+
+  const del = await call('/me', { method: 'DELETE', token: stranger.token, body: { password: 'senha-forte-1' } });
+  ok(del.status === 200, 'excluir conta');
+
+  sockA.close();
+  sockB.close();
+  console.log(failures ? `\n${failures} falha(s)` : '\nTudo certo ✅');
+  process.exit(failures ? 1 : 0);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

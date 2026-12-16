@@ -1,0 +1,107 @@
+import 'dotenv/config';
+import http from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
+import { Server } from 'socket.io';
+import { HttpError, requireAuth, verifyAccess } from './lib.js';
+import { one } from './db.js';
+import { setIO, emitTo } from './realtime.js';
+import { readPhoto } from './storage.js';
+import authRoutes from './routes/auth.js';
+import meRoutes from './routes/me.js';
+import discoverRoutes from './routes/discover.js';
+import matchRoutes, { sendMessage, markRead, loadMatch } from './routes/matches.js';
+import safetyRoutes from './routes/safety.js';
+import premiumRoutes, { stripeWebhook } from './routes/premium.js';
+
+const app = express();
+const server = http.createServer(app);
+const origins = (process.env.CORS_ORIGINS ?? '*').split(',').map((s) => s.trim());
+const corsOrigin = origins.includes('*') ? true : origins;
+
+app.set('trust proxy', 1);
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }));
+app.use(cors({ origin: corsOrigin }));
+app.post('/api/premium/webhook', ...stripeWebhook);
+app.use(express.json({ limit: '200kb' }));
+app.use('/api', rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false }));
+
+app.get('/api/health', async (_req, res) => {
+  await one('SELECT 1');
+  res.json({ ok: true });
+});
+
+app.get('/media/*key', async (req, res) => {
+  const key = ([] as string[]).concat((req.params as any).key).join('/');
+  const file = await readPhoto(key);
+  if (!file) return res.status(404).end();
+  res.setHeader('Content-Type', file.type);
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.send(file.body);
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/premium', premiumRoutes);
+app.use('/api/me', requireAuth, meRoutes);
+app.use('/api/matches', requireAuth, matchRoutes);
+app.use('/api', requireAuth, discoverRoutes);
+app.use('/api', requireAuth, safetyRoutes);
+
+// Serve o web app compilado (apps/web/dist) no mesmo domínio, se existir.
+const here = path.dirname(fileURLToPath(import.meta.url));
+const webDist = path.resolve(here, '..', '..', 'web', 'dist');
+if (fs.existsSync(webDist)) {
+  app.use(express.static(webDist, { index: false, maxAge: '1h' }));
+  app.get(/^\/(?!api|media|socket\.io).*/, (_req, res) => res.sendFile(path.join(webDist, 'index.html')));
+}
+
+app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Rota não encontrada')));
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status = err instanceof HttpError ? err.status : err?.status ?? 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({ error: status >= 500 ? 'Erro interno' : err.message, code: err.code });
+});
+
+// ---------- Tempo real ----------
+const io = new Server(server, { cors: { origin: corsOrigin } });
+setIO(io);
+
+io.use((socket, next) => {
+  try {
+    const token = String(socket.handshake.auth?.token ?? '');
+    (socket.data as any).userId = verifyAccess(token);
+    next();
+  } catch {
+    next(new Error('unauthorized'));
+  }
+});
+
+io.on('connection', (socket) => {
+  const userId = (socket.data as any).userId as string;
+  socket.join(`user:${userId}`);
+
+  socket.on('message:send', async (p: { matchId: string; body: string }, ack?: (r: unknown) => void) => {
+    try {
+      ack?.({ ok: true, message: await sendMessage(p.matchId, userId, p.body) });
+    } catch (e: any) {
+      ack?.({ ok: false, error: e.message });
+    }
+  });
+  socket.on('message:read', async (p: { matchId: string }) => {
+    await markRead(p.matchId, userId).catch(() => {});
+  });
+  socket.on('typing', async (p: { matchId: string; typing: boolean }) => {
+    try {
+      const m = await loadMatch(p.matchId, userId);
+      emitTo(m.otherId, 'typing', { matchId: m.id, typing: !!p.typing });
+    } catch {}
+  });
+});
+
+const port = Number(process.env.PORT ?? 4000);
+server.listen(port, () => console.log(`[api] Sintonia ouvindo na porta ${port}`));
