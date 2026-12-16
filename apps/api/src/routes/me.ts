@@ -6,6 +6,7 @@ import { one, q, tx } from '../db.js';
 import { HttpError, parse, type AuthedRequest } from '../lib.js';
 import { meProfile } from '../profiles.js';
 import { ALLOWED_MIME, savePhoto, deletePhoto } from '../storage.js';
+import { moderatePhoto } from '../external.js';
 
 const r = Router();
 const MAX_PHOTOS = 6;
@@ -80,6 +81,8 @@ r.post('/photos', upload.single('photo'), async (req, res) => {
   if (!req.file) throw new HttpError(400, 'Nenhuma foto enviada (campo "photo")');
   const { n } = (await one<{ n: number }>('SELECT count(*)::int n FROM photos WHERE user_id=$1', [uid(req)]))!;
   if (n >= MAX_PHOTOS) throw new HttpError(400, `Máximo de ${MAX_PHOTOS} fotos`);
+  const mod = await moderatePhoto(req.file.buffer, req.file.mimetype);
+  if (!mod.ok) throw new HttpError(422, `Essa foto não pode ser usada (${mod.reason}). Escolha outra.`, 'photo_rejected');
   const saved = await savePhoto(uid(req), req.file.buffer, req.file.mimetype);
   await q('INSERT INTO photos(user_id, url, storage_key, position) VALUES ($1,$2,$3,$4)', [uid(req), saved.url, saved.key, n]);
   await refreshOnboarded(uid(req));
@@ -106,9 +109,13 @@ r.put('/photos/order', async (req, res) => {
 });
 
 r.delete('/', async (req, res) => {
-  const { password } = parse(z.object({ password: z.string() }), req.body ?? {});
+  const { password, confirm } = parse(z.object({ password: z.string().optional(), confirm: z.string().optional() }), req.body ?? {});
   const u = await one('SELECT password_hash FROM users WHERE id=$1', [uid(req)]);
-  if (!(await bcrypt.compare(password, u.password_hash))) throw new HttpError(401, 'Senha incorreta');
+  if (u.password_hash) {
+    if (!password || !(await bcrypt.compare(password, u.password_hash))) throw new HttpError(401, 'Senha incorreta');
+  } else if (confirm?.trim().toUpperCase() !== 'EXCLUIR') {
+    throw new HttpError(400, 'Digite EXCLUIR para confirmar');
+  }
   const photos = await q<{ storage_key: string }>('SELECT storage_key FROM photos WHERE user_id=$1', [uid(req)]);
   await q('DELETE FROM users WHERE id=$1', [uid(req)]);
   await Promise.all(photos.map((p) => deletePhoto(p.storage_key)));

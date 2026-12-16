@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
-import { api, media, type Me, type Profile } from '@/lib/api';
+import { Linking } from 'react-native';
+import { api, media, WEB_URL, type Me, type Profile } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { Btn, PhotoGrid, ProfileForm, ProfileModal, confirmAsync, draftFrom, getLocation, notifyMsg, type Draft } from '@/components/ui';
 import { C, s } from '@/lib/theme';
@@ -91,10 +92,12 @@ export default function ProfileTab() {
           <Text style={s.muted}>{me.email}</Text>
           <Btn title="Sair" variant="outline" onPress={logout} />
           <Text style={[s.h4, { color: C.nope }]}>Excluir conta</Text>
-          <TextInput style={s.input} secureTextEntry placeholder="Confirme sua senha" placeholderTextColor={C.muted} value={pwd} onChangeText={setPwd} />
+          <Text style={s.link} onPress={() => Linking.openURL(`${WEB_URL}/termos`)}>Termos de Uso</Text>
+          <Text style={s.link} onPress={() => Linking.openURL(`${WEB_URL}/privacidade`)}>Política de Privacidade</Text>
+          <TextInput style={s.input} secureTextEntry={me.hasPassword} placeholder={me.hasPassword ? 'Confirme sua senha' : 'Digite EXCLUIR'} placeholderTextColor={C.muted} value={pwd} onChangeText={setPwd} />
           <Btn title="Excluir minha conta" variant="danger" disabled={!pwd} onPress={async () => {
             if (!(await confirmAsync('Excluir conta', 'Fotos, matches e conversas serão apagados para sempre.'))) return;
-            try { await api('/me', { method: 'DELETE', body: { password: pwd } }); await logout(); } catch (e: any) { notifyMsg(e.message); }
+            try { await api('/me', { method: 'DELETE', body: me.hasPassword ? { password: pwd } : { confirm: pwd } }); await logout(); } catch (e: any) { notifyMsg(e.message); }
           }} />
         </>
       )}

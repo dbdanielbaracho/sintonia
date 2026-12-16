@@ -41,7 +41,12 @@ export default function Admin() {
       {reports.length === 0 && <p className="muted">Nenhuma denúncia aqui.</p>}
       {reports.map((r) => (
         <div key={r.id} className="report">
-          <div className="report-photos">{r.reported_photos.slice(0, 3).map((p: any) => <img key={p.id} src={media(p.url)} alt="" />)}</div>
+          <div className="report-photos">{r.reported_photos.slice(0, 3).map((p: any) => (
+            <div key={p.id} className="admin-photo">
+              <img src={media(p.url)} alt="" />
+              <button className="link danger" onClick={async () => { if (confirm('Remover esta foto?')) { await api(`/admin/photos/${p.id}`, { method: 'DELETE' }); load(); } }}>Remover</button>
+            </div>
+          ))}</div>
           <div>
             <b>{r.reported_name}</b> <small className="muted">{r.reported_email}</small>
             <p><span className="tag">{REASON[r.reason] ?? r.reason}</span> {r.total_reports > 1 && <span className="tag danger">{r.total_reports} denúncias</span>}</p>

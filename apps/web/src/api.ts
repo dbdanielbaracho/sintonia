@@ -9,7 +9,7 @@ export interface Profile {
 export interface Me extends Profile {
   email: string; birthdate: string; showMe: Gender[]; minAge: number; maxAge: number; maxDistanceKm: number;
   discoverable: boolean; onboarded: boolean; hasLocation: boolean; isPremium: boolean; premiumUntil: string | null;
-  boostUntil: string | null; isAdmin: boolean;
+  boostUntil: string | null; isAdmin: boolean; hasPassword: boolean; loginMethods: string[];
 }
 export interface MatchItem {
   matchId: string; matchedAt: string; user: Profile; unread: number;

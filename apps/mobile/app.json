@@ -14,6 +14,10 @@
         "NSLocationWhenInUseUsageDescription": "Usamos sua localização para mostrar pessoas perto de você.",
         "NSPhotoLibraryUsageDescription": "Escolha fotos para o seu perfil.",
         "NSCameraUsageDescription": "Tire fotos para o seu perfil."
+      },
+      "usesAppleSignIn": true,
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {
@@ -24,18 +28,39 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
       "predictiveBackGestureEnabled": false
     },
-    "web": { "favicon": "./assets/favicon.png" },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      ["expo-location", { "locationWhenInUsePermission": "Usamos sua localização para mostrar pessoas perto de você." }],
-      ["expo-image-picker", { "photosPermission": "Escolha fotos para o seu perfil." }],
-      "expo-notifications"
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Usamos sua localização para mostrar pessoas perto de você."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Escolha fotos para o seu perfil."
+        }
+      ],
+      "expo-notifications",
+      "expo-apple-authentication"
     ],
-    "experiments": { "typedRoutes": false },
-    "extra": { "apiUrl": "http://localhost:4000" }
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "apiUrl": "https://sintonia-production-ba24cf01.up.railway.app",
+      "webUrl": "https://sintonia-production-ba24cf01.up.railway.app"
+    }
   }
 }

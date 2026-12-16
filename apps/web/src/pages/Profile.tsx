@@ -30,7 +30,7 @@ export default function ProfilePage() {
   };
   const deleteAccount = async () => {
     if (!confirm('Excluir sua conta para sempre? Fotos, matches e conversas serão apagados.')) return;
-    try { await api('/me', { method: 'DELETE', body: { password: delPwd } }); await logout(); }
+    try { await api('/me', { method: 'DELETE', body: me.hasPassword ? { password: delPwd } : { confirm: delPwd } }); await logout(); }
     catch (e: any) { flash(e.message); }
   };
 
@@ -90,9 +90,10 @@ export default function ProfilePage() {
           <h4>Conta</h4>
           <p className="muted">{me.email}</p>
           <button className="btn btn-outline" onClick={logout}>Sair</button>
+          <p className="muted small"><Link to="/termos">Termos de Uso</Link> · <Link to="/privacidade">Política de Privacidade</Link></p>
           <details className="danger-zone">
             <summary>Excluir conta</summary>
-            <input type="password" placeholder="Confirme sua senha" value={delPwd} onChange={(e) => setDelPwd(e.target.value)} />
+            <input type={me.hasPassword ? 'password' : 'text'} placeholder={me.hasPassword ? 'Confirme sua senha' : 'Digite EXCLUIR'} value={delPwd} onChange={(e) => setDelPwd(e.target.value)} />
             <button className="btn btn-danger" disabled={!delPwd} onClick={deleteAccount}>Excluir minha conta</button>
           </details>
         </div>

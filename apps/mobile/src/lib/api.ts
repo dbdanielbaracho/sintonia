@@ -15,13 +15,15 @@ export interface Profile {
 export interface Me extends Profile {
   email: string; birthdate: string; showMe: Gender[]; minAge: number; maxAge: number; maxDistanceKm: number;
   discoverable: boolean; onboarded: boolean; hasLocation: boolean; isPremium: boolean; premiumUntil: string | null;
-  boostUntil: string | null; isAdmin: boolean;
+  boostUntil: string | null; isAdmin: boolean; hasPassword: boolean; loginMethods: string[];
 }
 export interface MatchItem {
   matchId: string; matchedAt: string; user: Profile; unread: number;
   lastMessage: { body: string; mine: boolean; createdAt: string } | null;
 }
 export interface Message { id: string; matchId: string; senderId: string; body: string; createdAt: string; readAt: string | null }
+
+export const WEB_URL: string = (Constants.expoConfig?.extra as any)?.webUrl ?? API_URL;
 
 export const GENDER_LABEL: Record<Gender, string> = { man: 'Homem', woman: 'Mulher', nonbinary: 'Não binário' };
 export const media = (url?: string) => (!url ? undefined : url.startsWith('/') ? API_URL + url : url);

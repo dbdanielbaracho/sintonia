@@ -27,7 +27,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 async function makeUser(tag: string, gender: string, showMe: string[]) {
   const email = `e2e-${tag}-${Date.now()}@test.dev`;
-  const reg = await call('/auth/register', { body: { email, password: 'senha-forte-1', name: tag, birthdate: '1995-05-10', gender } });
+  const reg = await call('/auth/register', { body: { email, password: 'senha-forte-1', name: tag, birthdate: '1995-05-10', gender, acceptTerms: true } });
   ok(reg.status === 201, `cadastro ${tag}`);
   const token = reg.data.accessToken;
   const form = new FormData();
@@ -41,7 +41,7 @@ async function makeUser(tag: string, gender: string, showMe: string[]) {
 }
 
 async function main() {
-  const minor = await call('/auth/register', { body: { email: `kid${Date.now()}@t.dev`, password: '12345678', name: 'x', birthdate: '2012-01-01', gender: 'man' } });
+  const minor = await call('/auth/register', { body: { email: `kid${Date.now()}@t.dev`, password: '12345678', name: 'x', birthdate: '2012-01-01', gender: 'man', acceptTerms: true } });
   ok(minor.status === 403, 'bloqueia menores de 18');
 
   const a = await makeUser('Alice', 'woman', ['man']);
@@ -101,6 +101,15 @@ async function main() {
   ok(ref.status === 200 && ref.data.accessToken, 'refresh token rotaciona');
   const reuse = await call('/auth/refresh', { body: { refreshToken: a.refresh } });
   ok(reuse.status === 401, 'refresh antigo é invalidado');
+
+  const noTerms = await call('/auth/register', { body: { email: `nt${Date.now()}@t.dev`, password: '12345678', name: 'x', birthdate: '1990-01-01', gender: 'man' } });
+  ok(noTerms.status === 400, 'exige aceite dos Termos');
+  const cfg = await call('/auth/config');
+  ok('google' in cfg.data && 'apple' in cfg.data, 'config de login social');
+  const badSocial = await call('/auth/social/complete', { body: { signupToken: 'x', name: 'a', birthdate: '1990-01-01', gender: 'man', acceptTerms: true } });
+  ok(badSocial.status === 401, 'cadastro social com token falso é recusado');
+  const badReset = await call('/auth/reset-password', { body: { token: 'x'.repeat(30), password: 'novasenha123' } });
+  ok(badReset.status === 400, 'link de redefinição inválido é recusado');
 
   const del = await call('/me', { method: 'DELETE', token: stranger.token, body: { password: 'senha-forte-1' } });
   ok(del.status === 200, 'excluir conta');

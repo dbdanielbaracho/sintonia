@@ -49,6 +49,37 @@ EXPO_PUBLIC_API_URL=http://SEU-IP-NA-REDE:4000 npx expo start
 
 Abra no celular com um development build (`npx expo run:android` / `run:ios`, ou `npx eas-cli build --profile development`). Para publicar nas lojas: `npx eas-cli build` e `npx eas-cli submit`. Notificações push exigem um projeto EAS (`npx eas-cli init`).
 
+## Produção
+
+Site e API no ar: **https://sintonia-production-ba24cf01.up.railway.app** (Railway, projeto `sintonia`: serviço `sintonia`, banco `Postgres`, bucket `fotos`). Cada push na branch `main` faz deploy automático e as migrações rodam sozinhas.
+
+### Chaves que você precisa criar e colar no Railway (serviço `sintonia` → Variables)
+
+| Recurso | Onde criar | Variáveis |
+|---|---|---|
+| E-mail (recuperar senha) | resend.com → API Keys, e verifique seu domínio | `RESEND_API_KEY`, `EMAIL_FROM` (ex.: `Sintonia <no-reply@seudominio.com>`) |
+| Login com Google | console.cloud.google.com → APIs e serviços → Credenciais → ID do cliente OAuth: um do tipo **Web** (origem: o domínio do site), um **iOS** (bundle `app.sintonia.mobile`) e um **Android** (pacote `app.sintonia.mobile` + SHA-1 do EAS) | `GOOGLE_CLIENT_IDS` = IDs Web e iOS separados por vírgula (o Web primeiro) |
+| Login com Apple | developer.apple.com (conta de US$ 99/ano) → Identifiers → ative "Sign in with Apple" no app `app.sintonia.mobile` | `APPLE_CLIENT_IDS=app.sintonia.mobile` |
+| Moderação de fotos | sightengine.com → API keys | `SIGHTENGINE_USER`, `SIGHTENGINE_SECRET` |
+| Premium | dashboard.stripe.com → Developers → API keys e Webhooks (`/api/premium/webhook`, eventos `checkout.session.completed` e `checkout.session.async_payment_succeeded`) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
+
+Sem a chave, o recurso fica escondido no app (nada quebra). Preencha também os dados da empresa em `apps/web/src/pages/Legal.tsx` (razão social, CNPJ, e-mail do encarregado).
+
+### Publicar o app nas lojas
+
+```bash
+cd apps/mobile
+npx eas-cli@latest login
+npx eas-cli@latest init                      # cria o projeto EAS (necessário para push)
+npx eas-cli@latest env:create --name EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID --value ...
+npx eas-cli@latest env:create --name EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID --value ...
+npx eas-cli@latest env:create --name GOOGLE_IOS_URL_SCHEME --value com.googleusercontent.apps....
+npx eas-cli@latest build --platform all --profile production
+npx eas-cli@latest submit --platform all
+```
+
+Requer conta Apple Developer (US$ 99/ano) e Google Play Console (US$ 25 uma vez). Nas lojas, declare o app como de relacionamento/namoro, classificação 18+ (Play) / 17+ (App Store), e use a URL `/privacidade` como política de privacidade.
+
 ## Deploy no Railway
 
 O repositório já tem `railway.json`. Um único serviço roda a API **e** o site.
@@ -63,7 +94,7 @@ O repositório já tem `railway.json`. Um único serviço roda a API **e** o sit
 
 ## Antes de lançar de verdade
 
-- Termos de uso e Política de Privacidade (LGPD) — o app coleta localização e fotos.
-- Moderação de fotos (ex.: AWS Rekognition ou Google Vision) e verificação de selfie.
-- Recuperação de senha por e-mail e login com Google/Apple (exigido pela Apple se houver outros logins sociais).
+- Domínio próprio (ex.: sintonia.app.br) apontado para o Railway.
+- Verificação de selfie (selo de perfil verificado).
+- Revisão jurídica dos Termos e da Política de Privacidade (rascunhos já publicados).
 - Política de privacidade e classificação etária nas lojas (App Store exige 17+, Google Play pede declaração de app de namoro).

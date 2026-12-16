@@ -58,6 +58,8 @@ export async function meProfile(userId: string) {
     premiumUntil: u.premium_until,
     boostUntil: u.boost_until,
     isAdmin: u.is_admin,
+    hasPassword: !!u.password_hash,
+    loginMethods: [u.password_hash && 'password', u.google_sub && 'google', u.apple_sub && 'apple'].filter(Boolean),
   };
 }
 

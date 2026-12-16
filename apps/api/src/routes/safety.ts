@@ -4,6 +4,7 @@ import { one, q } from '../db.js';
 import { HttpError, parse, requireAdmin, type AuthedRequest } from '../lib.js';
 import { photosFor, publicProfile } from '../profiles.js';
 import { emitTo } from '../realtime.js';
+import { deletePhoto } from '../storage.js';
 
 const r = Router();
 const uid = (req: any) => (req as AuthedRequest).userId;
@@ -94,6 +95,14 @@ r.post('/admin/reports/:id', requireAdmin, async (req, res) => {
   } else {
     await q(`UPDATE reports SET status='dismissed', resolved_by=$2 WHERE id=$1`, [rep.id, uid(req)]);
   }
+  res.json({ ok: true });
+});
+
+r.delete('/admin/photos/:id', requireAdmin, async (req, res) => {
+  const p = await one<{ storage_key: string | null; user_id: string }>('DELETE FROM photos WHERE id=$1 RETURNING storage_key, user_id', [req.params.id]);
+  if (!p) throw new HttpError(404, 'Foto não encontrada');
+  await deletePhoto(p.storage_key);
+  await q(`UPDATE users SET onboarded = (lat IS NOT NULL AND EXISTS (SELECT 1 FROM photos WHERE user_id = users.id)) WHERE id=$1`, [p.user_id]);
   res.json({ ok: true });
 });
 

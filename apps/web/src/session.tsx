@@ -15,6 +15,9 @@ interface Session {
   login: (email: string, password: string) => Promise<void>;
   register: (data: Record<string, unknown>) => Promise<void>;
   logout: () => Promise<void>;
+  social: (provider: 'google' | 'apple', idToken: string, name?: string) => Promise<{ needsProfile: true; signupToken: string; suggestedName: string | null } | null>;
+  completeSocial: (data: Record<string, unknown>) => Promise<void>;
+  acceptSession: (d: any) => void;
   refreshUnread: () => void;
 }
 
@@ -74,6 +77,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     tokens.set(d.accessToken, d.refreshToken);
     setMe(d.user);
   };
+  const acceptSession = (d: any) => { tokens.set(d.accessToken, d.refreshToken); setMe(d.user); };
+  const social = async (provider: 'google' | 'apple', idToken: string, name?: string) => {
+    const d = await api(`/auth/${provider}`, { body: { idToken, name } });
+    if (d.needsProfile) return d;
+    acceptSession(d);
+    return null;
+  };
+  const completeSocial = async (data: Record<string, unknown>) => acceptSession(await api('/auth/social/complete', { body: data }));
   const logout = async () => {
     await api('/auth/logout', { body: { refreshToken: tokens.refresh } }).catch(() => {});
     tokens.clear();
@@ -81,7 +92,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <Ctx.Provider value={{ me, loading, socket, unread, matchPopup, setMatchPopup, setMe, reloadMe, login, register, logout, refreshUnread }}>
+    <Ctx.Provider value={{ me, loading, socket, unread, matchPopup, setMatchPopup, setMe, reloadMe, login, register, logout, refreshUnread, social, completeSocial, acceptSession }}>
       {children}
     </Ctx.Provider>
   );

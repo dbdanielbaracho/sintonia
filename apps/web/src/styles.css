@@ -228,3 +228,15 @@ a { color: inherit; text-decoration: none; }
 .report { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .report-photos { display: flex; flex-direction: column; gap: 4px; }
 .report-photos img { width: 56px; height: 70px; border-radius: 8px; object-fit: cover; }
+
+/* Login social, termos e páginas legais */
+.google-btn { display: flex; justify-content: center; margin: 14px 0 4px; min-height: 44px; }
+.center-box { display: flex; justify-content: center; }
+.terms { font-weight: 400 !important; font-size: 13px !important; align-items: flex-start !important; }
+.terms a, .welcome small a { text-decoration: underline; }
+.error.light { color: #fff; background: rgba(0,0,0,.25); padding: 8px 12px; border-radius: 10px; }
+.legal { max-width: 720px; margin: 0 auto; padding: 24px; background: #fff; min-height: 100dvh; line-height: 1.6; }
+.legal h3 { margin-top: 22px; }
+.legal a { color: var(--g1); }
+.admin-photo { display: flex; flex-direction: column; align-items: center; }
+.admin-photo .link { padding: 2px; font-size: 11px; }
