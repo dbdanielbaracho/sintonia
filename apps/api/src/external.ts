@@ -57,7 +57,12 @@ export async function sendEmail(to: string, subject: string, html: string) {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM ?? 'Sintonia <no-reply@sintonia.app>', to, subject, html }),
+    body: JSON.stringify({
+      from: process.env.EMAIL_FROM ?? 'Sintonia <no-reply@sintonia.app>',
+      to, subject, html,
+      // respostas dos usuários vão para o e-mail de contato
+      ...(process.env.EMAIL_REPLY_TO || process.env.LEGAL_EMAIL ? { reply_to: process.env.EMAIL_REPLY_TO || process.env.LEGAL_EMAIL } : {}),
+    }),
   });
   if (!res.ok) {
     console.error('[email] falhou', res.status, await res.text().catch(() => ''));
