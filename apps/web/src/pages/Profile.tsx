@@ -1,18 +1,52 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { api, media, type Me, type Profile } from '../api';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { api, media, hasPlan, PLAN_NAME, type Me, type Profile } from '../api';
 import { useSession } from '../session';
 import PhotoManager from '../components/PhotoManager';
 import ProfileSheet from '../components/ProfileSheet';
+import { upsell } from '../components/Paywall';
+import { VerifiedBadge } from '../components/SwipeCard';
 import { ProfileFields, draftFrom, detectLocation, type Draft } from '../components/ProfileFields';
+import { PromptsEditor, LifestyleEditor, AnthemEditor, VerifyFlow, extrasFrom, type Extras } from '../components/ProfileExtras';
+
+function PassportPicker({ me, setMe, flash }: { me: Me; setMe: (m: Me) => void; flash: (m: string) => void }) {
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<{ city: string; lat: number; lng: number }[]>([]);
+  useEffect(() => {
+    if (q.trim().length < 2) { setResults([]); return; }
+    const t = setTimeout(() => api(`/places?q=${encodeURIComponent(q)}`).then(setResults).catch(() => {}), 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  const choose = async (c: { city: string; lat: number; lng: number }) => {
+    try { setMe(await api<Me>('/me/passport', { method: 'PUT', body: c })); setQ(''); flash(`✈️ Agora você está em ${c.city}`); }
+    catch (e: any) { if (!upsell(e)) flash(e.message); }
+  };
+  return (
+    <div className="field">
+      <span>Localização</span>
+      <button type="button" className={!me.passport ? 'loc-option on' : 'loc-option'} onClick={async () => setMe(await api<Me>('/me/passport', { method: 'DELETE' }))}>
+        📍 Minha localização atual {me.city && <small>{me.city}</small>}
+      </button>
+      {me.passport && <button type="button" className="loc-option on">✈️ {me.passport.city}</button>}
+      <input placeholder={hasPlan(me, 'plus') ? '✈️ Passaporte: buscar outra cidade' : '✈️ Passaporte (Plus): buscar outra cidade'} value={q}
+        onFocus={() => !hasPlan(me, 'plus') && upsell({ code: 'upgrade_plus', message: 'Com o Passaporte você conversa com gente de qualquer cidade antes de viajar.' })}
+        onChange={(e) => setQ(e.target.value)} />
+      {results.map((c) => <button type="button" key={`${c.lat},${c.lng}`} className="loc-option" onClick={() => choose(c)}>{c.city}</button>)}
+    </div>
+  );
+}
 
 export default function ProfilePage() {
   const { me, setMe, logout } = useSession();
-  const [tab, setTab] = useState<'edit' | 'settings'>('edit');
+  const nav = useNavigate();
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<'edit' | 'settings'>(params.get('tab') === 'settings' ? 'settings' : 'edit');
   const [draft, setDraft] = useState<Draft>(draftFrom(me!));
+  const [extras, setExtras] = useState<Extras>(extrasFrom(me!));
   const [prefs, setPrefs] = useState({ minAge: me!.minAge, maxAge: me!.maxAge, maxDistanceKm: me!.maxDistanceKm, discoverable: me!.discoverable });
   const [msg, setMsg] = useState('');
   const [preview, setPreview] = useState(false);
+  const [verify, setVerify] = useState(false);
   const [blocked, setBlocked] = useState<Profile[]>([]);
   const [delPwd, setDelPwd] = useState('');
 
@@ -22,7 +56,7 @@ export default function ProfilePage() {
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 2500); };
   const save = async (body: object) => {
     try { setMe(await api<Me>('/me', { method: 'PATCH', body })); flash('Salvo ✓'); }
-    catch (e: any) { flash(e.message); }
+    catch (e: any) { if (!upsell(e)) flash(e.message); }
   };
   const updateLocation = async () => {
     try { setMe(await api<Me>('/me/location', { method: 'PUT', body: await detectLocation() })); flash('Localização atualizada ✓'); }
@@ -33,17 +67,35 @@ export default function ProfilePage() {
     try { await api('/me', { method: 'DELETE', body: me.hasPassword ? { password: delPwd } : { confirm: delPwd } }); await logout(); }
     catch (e: any) { flash(e.message); }
   };
+  const portal = async () => {
+    try { const { url } = await api('/premium/portal', { body: {} }); window.location.href = url; }
+    catch (e: any) { flash(e.message); }
+  };
+  const filled = [me.bio, me.job, me.prompts.length, Object.keys(me.lifestyle).length, me.interests.length, me.anthem, me.photos.length >= 4, me.verified].filter(Boolean).length;
 
   return (
     <div className="page">
       <div className="me-head">
-        <img src={media(me.photos[0]?.url ?? '')} alt="" />
+        <div className="me-avatar">
+          <img src={media(me.photos[0]?.url ?? '')} alt="" />
+          <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" /><circle cx="18" cy="18" r="16" style={{ strokeDasharray: `${(filled / 8) * 100} 100` }} /></svg>
+        </div>
         <div>
-          <h2>{me.name}, {me.age}</h2>
-          {me.isPremium && <span className="tag gold">Premium até {new Date(me.premiumUntil!).toLocaleDateString('pt-BR')}</span>}
-          <button className="link" onClick={() => setPreview(true)}>Ver como os outros me veem</button>
+          <h2>{me.name}, {me.age} {me.verified && <VerifiedBadge />}</h2>
+          <small className="muted">Perfil {Math.round((filled / 8) * 100)}% completo</small>
+          {!me.verified && (me.verificationPending
+            ? <p className="muted small">🛡️ Verificação em análise</p>
+            : <button className="link inline" onClick={() => setVerify(true)}>🛡️ Verificar meu perfil</button>)}
+          <button className="link inline" onClick={() => setPreview(true)}>Ver como os outros me veem</button>
         </div>
       </div>
+
+      <div className={`plan-card plan-${me.plan}`} onClick={() => nav('/premium')}>
+        <b>{me.plan === 'free' ? 'Sintonia Grátis' : `Sintonia ${PLAN_NAME[me.plan]}`}</b>
+        <span>{me.plan === 'free' ? 'Veja quem curtiu você e muito mais →' : me.planUntil ? `Ativo até ${new Date(me.planUntil).toLocaleDateString('pt-BR')}` : 'Ativo'}</span>
+        <small>⭐ {me.superlikeCredits} Super Likes extras · ⚡ {me.boostCredits} Boosts</small>
+      </div>
+
       <div className="segmented">
         <button className={tab === 'edit' ? 'on' : ''} onClick={() => setTab('edit')}>Editar perfil</button>
         <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>Configurações</button>
@@ -51,15 +103,26 @@ export default function ProfilePage() {
 
       {tab === 'edit' ? (
         <>
+          <h4 className="sec">Fotos <small className="muted">({me.photos.length}/9)</small></h4>
           <PhotoManager />
           <ProfileFields draft={draft} onChange={setDraft} />
-          <button className="btn btn-primary sticky-save" onClick={() => save(draft)}>Salvar perfil</button>
+          <PromptsEditor value={extras.prompts} onChange={(prompts) => setExtras({ ...extras, prompts })} />
+          <LifestyleEditor value={extras.lifestyle} height={extras.heightCm} onChange={(lifestyle) => setExtras({ ...extras, lifestyle })} onHeight={(heightCm) => setExtras({ ...extras, heightCm })} />
+          <AnthemEditor value={extras.anthem} onChange={(anthem) => setExtras({ ...extras, anthem })} />
+          <button className="btn btn-primary sticky-save" onClick={() => save({ ...draft, ...extras, prompts: extras.prompts.filter((p) => p.a.trim()) })}>Salvar perfil</button>
         </>
       ) : (
         <div className="form">
+          <h4>Conta</h4>
+          {me.plan !== 'free' && me.hasSubscription && <button className="btn btn-outline" onClick={portal}>Gerenciar assinatura</button>}
+          <Link className="btn btn-gold" to="/premium">{me.plan === 'free' ? 'Conhecer Plus, Gold e Platinum' : 'Ver planos'}</Link>
+          <p className="muted small">{me.phone && `📱 ${me.phone} · `}{me.email && `✉️ ${me.email}`}</p>
+
           <h4>Descoberta</h4>
+          <PassportPicker me={me} setMe={setMe} flash={flash} />
+          <button className="btn btn-outline" onClick={updateLocation}>Atualizar minha localização</button>
           <label>Distância máxima: <b>{prefs.maxDistanceKm} km</b>
-            <input type="range" min={1} max={300} value={prefs.maxDistanceKm} onChange={(e) => setPrefs({ ...prefs, maxDistanceKm: +e.target.value })} />
+            <input type="range" min={1} max={160} value={prefs.maxDistanceKm} onChange={(e) => setPrefs({ ...prefs, maxDistanceKm: +e.target.value })} />
           </label>
           <label>Idade: <b>{prefs.minAge} – {prefs.maxAge}{prefs.maxAge === 99 ? '+' : ''}</b>
             <div className="row">
@@ -72,10 +135,13 @@ export default function ProfilePage() {
             Aparecer na descoberta
           </label>
           <button className="btn btn-primary" onClick={() => save(prefs)}>Salvar preferências</button>
-          <button className="btn btn-outline" onClick={updateLocation}>Atualizar minha localização {me.city && `(${me.city})`}</button>
 
-          <h4>Assinatura</h4>
-          <Link className="btn btn-gold" to="/premium">{me.isPremium ? 'Gerenciar Premium' : 'Conhecer o Premium'}</Link>
+          <h4>Privacidade</h4>
+          <label className="switch">
+            <input type="checkbox" checked={me.incognito} onChange={(e) => save({ incognito: e.target.checked })} />
+            <span>🕶️ Modo Incógnito <small className="muted">— só quem você curtir vê seu perfil (Plus)</small></span>
+          </label>
+          <p className="muted small">📵 Bloquear contatos da agenda: disponível no app para celular.</p>
 
           <h4>Bloqueados</h4>
           {blocked.length === 0 ? <p className="muted">Ninguém bloqueado.</p> : blocked.map((b) => (
@@ -87,10 +153,9 @@ export default function ProfilePage() {
 
           {me.isAdmin && <><h4>Administração</h4><Link className="btn btn-outline" to="/admin">Painel de moderação</Link></>}
 
-          <h4>Conta</h4>
-          <p className="muted">{me.email}</p>
-          <button className="btn btn-outline" onClick={logout}>Sair</button>
+          <h4>Legal</h4>
           <p className="muted small"><Link to="/termos">Termos de Uso</Link> · <Link to="/privacidade">Política de Privacidade</Link></p>
+          <button className="btn btn-outline" onClick={logout}>Sair</button>
           <details className="danger-zone">
             <summary>Excluir conta</summary>
             <input type={me.hasPassword ? 'password' : 'text'} placeholder={me.hasPassword ? 'Confirme sua senha' : 'Digite EXCLUIR'} value={delPwd} onChange={(e) => setDelPwd(e.target.value)} />
@@ -100,6 +165,7 @@ export default function ProfilePage() {
       )}
       {msg && <div className="toast">{msg}</div>}
       {preview && <ProfileSheet profile={me} onClose={() => setPreview(false)} />}
+      {verify && <VerifyFlow onClose={() => setVerify(false)} />}
     </div>
   );
 }

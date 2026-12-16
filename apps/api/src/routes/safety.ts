@@ -4,7 +4,7 @@ import { one, q } from '../db.js';
 import { HttpError, parse, requireAdmin, type AuthedRequest } from '../lib.js';
 import { photosFor, publicProfile, recomputeOnboarded } from '../profiles.js';
 import { emitTo } from '../realtime.js';
-import { deletePhoto } from '../storage.js';
+import { deletePhoto, readPhoto } from '../storage.js';
 
 const r = Router();
 const uid = (req: any) => (req as AuthedRequest).userId;
@@ -65,7 +65,8 @@ r.get('/admin/stats', requireAdmin, async (_req, res) => {
       (SELECT count(*)::int FROM matches) matches,
       (SELECT count(*)::int FROM messages) messages,
       (SELECT count(*)::int FROM reports WHERE status='open') open_reports,
-      (SELECT count(*)::int FROM users WHERE is_premium) premium`);
+      (SELECT count(*)::int FROM users WHERE plan <> 'free' AND (plan_until IS NULL OR plan_until > now())) premium,
+      (SELECT count(*)::int FROM verifications WHERE status='pending' AND selfie_key IS NOT NULL) pending_verifications`);
   res.json(s);
 });
 
@@ -103,6 +104,36 @@ r.delete('/admin/photos/:id', requireAdmin, async (req, res) => {
   if (!p) throw new HttpError(404, 'Foto não encontrada');
   await deletePhoto(p.storage_key);
   await recomputeOnboarded(p.user_id);
+  res.json({ ok: true });
+});
+
+// ---------- Verificações de selfie pendentes ----------
+r.get('/admin/verifications', requireAdmin, async (_req, res) => {
+  const rows = await q(
+    `SELECT v.id, v.pose, v.similarity, v.created_at, u.id AS user_id, u.name
+       FROM verifications v JOIN users u ON u.id = v.user_id
+      WHERE v.status='pending' AND v.selfie_key IS NOT NULL ORDER BY v.created_at LIMIT 100`,
+  );
+  const photos = await photosFor(rows.map((r) => r.user_id));
+  res.json(rows.map((r) => ({ ...r, photos: photos.get(r.user_id) ?? [] })));
+});
+
+r.get('/admin/verifications/:id/selfie', requireAdmin, async (req, res) => {
+  const v = await one<{ selfie_key: string | null }>('SELECT selfie_key FROM verifications WHERE id=$1', [req.params.id]);
+  const file = v?.selfie_key ? await readPhoto(v.selfie_key) : null;
+  if (!file) throw new HttpError(404, 'Selfie não encontrada');
+  res.setHeader('Content-Type', file.type);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(file.body);
+});
+
+r.post('/admin/verifications/:id', requireAdmin, async (req, res) => {
+  const { action } = parse(z.object({ action: z.enum(['approve', 'reject']) }), req.body);
+  const v = await one(`UPDATE verifications SET status=$2, reviewed_at=now() WHERE id=$1 AND status='pending' RETURNING user_id`,
+    [req.params.id, action === 'approve' ? 'approved' : 'rejected']);
+  if (!v) throw new HttpError(404, 'Verificação não encontrada');
+  if (action === 'approve') await q('UPDATE users SET verified=true WHERE id=$1', [v.user_id]);
+  emitTo(v.user_id, 'verification:done', { approved: action === 'approve' });
   res.json({ ok: true });
 });
 

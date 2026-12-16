@@ -24,8 +24,8 @@ if (!s3) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 export const ALLOWED_MIME = Object.keys(EXT);
 
-export async function savePhoto(userId: string, buf: Buffer, mime: string) {
-  const key = `photos/${userId}/${crypto.randomUUID()}.${EXT[mime] ?? 'jpg'}`;
+export async function savePhoto(userId: string, buf: Buffer, mime: string, prefix = 'photos') {
+  const key = `${prefix}/${userId}/${crypto.randomUUID()}.${EXT[mime] ?? 'jpg'}`;
   if (s3) {
     await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: buf, ContentType: mime }));
   } else {

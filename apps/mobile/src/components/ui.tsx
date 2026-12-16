@@ -5,7 +5,8 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { api, media, uploadPhoto, GENDER_LABEL, GOALS, goalLabel, type Gender, type Me, type Profile } from '../lib/api';
+import { router } from 'expo-router';
+import { api, media, uploadPhoto, upgradePlanFor, GENDER_LABEL, GOALS, PLAN_NAME, goalLabel, type Gender, type Me, type Profile } from '../lib/api';
 import { useSession } from '../lib/session';
 import { C, GRAD, s } from '../lib/theme';
 
@@ -68,7 +69,7 @@ export function PhotoGrid() {
 
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginVertical: 12 }}>
-      {Array.from({ length: 6 }).map((_, i) => {
+      {Array.from({ length: 9 }).map((_, i) => {
         const p = me.photos[i];
         return (
           <Pressable key={p?.id ?? i} onPress={p ? (i ? () => makeMain(p.id) : undefined) : add} disabled={busy}
@@ -169,13 +170,29 @@ export function ProfileModal({ profile, onClose, onBlocked, children }: { profil
           <Ionicons name="chevron-down" size={26} color={C.g2} />
         </Pressable>
         <View style={s.pad}>
-          <Text style={s.h1}>{profile.name}, {profile.age}</Text>
+          <View style={s.row}><Text style={[s.h1, { marginBottom: 0 }]}>{profile.name}, {profile.age}</Text>{profile.verified && <VerifiedBadge size={24} />}</View>
           <Text style={s.muted}>{GENDER_LABEL[profile.gender]}{profile.city ? ` · ${profile.city}` : ''}{profile.distanceKm != null ? ` · a ${profile.distanceKm} km` : ''}</Text>
           {!!goalLabel(profile.relationshipGoal) && <><Text style={s.h4}>Procurando</Text><Text>{goalLabel(profile.relationshipGoal)!.emoji} {goalLabel(profile.relationshipGoal)!.label}</Text></>}
           {!!profile.job && <Text style={{ marginTop: 8 }}>💼 {profile.job}</Text>}
           {!!profile.school && <Text style={{ marginTop: 4 }}>🎓 {profile.school}</Text>}
           {!!profile.bio && <Text style={{ marginTop: 12, fontSize: 16, lineHeight: 22 }}>{profile.bio}</Text>}
           {!!profile.interests.length && (<><Text style={s.h4}>Interesses</Text><View style={s.chips}>{profile.interests.map((i) => <Chip key={i} label={i} />)}</View></>)}
+          {!!profile.note && <Text style={{ marginTop: 12, backgroundColor: C.soft, padding: 12, borderRadius: 14 }}>💬 “{profile.note}”</Text>}
+          {(profile.prompts ?? []).map((p) => (
+            <View key={p.q} style={{ backgroundColor: C.soft, borderRadius: 16, padding: 14, marginTop: 12 }}>
+              <Text style={s.muted}>{p.q}</Text><Text style={{ fontSize: 20, fontWeight: '700', marginTop: 4 }}>{p.a}</Text>
+            </View>
+          ))}
+          {(profile.heightCm || Object.keys(profile.lifestyle ?? {}).length > 0) && (
+            <><Text style={s.h4}>Mais sobre mim</Text><View style={s.chips}>
+              {!!profile.heightCm && <Chip label={`📏 ${profile.heightCm} cm`} />}
+              {Object.values(profile.lifestyle ?? {}).map((v) => <Chip key={v} label={v} />)}
+            </View></>
+          )}
+          {!!profile.anthem && (<><Text style={s.h4}>Meu hino</Text><View style={s.row}>
+            {profile.anthem.image ? <Image source={{ uri: profile.anthem.image }} style={{ width: 48, height: 48, borderRadius: 8 }} /> : <Text style={{ fontSize: 28 }}>🎵</Text>}
+            <View><Text style={{ fontWeight: '700' }}>{profile.anthem.title}</Text><Text style={s.muted}>{profile.anthem.artist}</Text></View>
+          </View></>)}
           {children}
           <Btn title={`Denunciar ou bloquear ${profile.name}`} variant="outline" onPress={() => setReporting(true)} style={{ marginTop: 24 }} />
         </View>
@@ -184,3 +201,16 @@ export function ProfileModal({ profile, onClose, onBlocked, children }: { profil
     </Modal>
   );
 }
+
+// Igual ao Tinder: quando o recurso é de outro plano, oferece o plano certo.
+export function upsell(err: { code?: string; message: string }) {
+  const plan = upgradePlanFor(err.code);
+  if (!plan) return false;
+  const pack = err.code === 'out_of_superlikes' ? 'superlike' : err.code === 'out_of_boosts' ? 'boost' : null;
+  const go = () => router.push(pack ? `/premium?pack=${pack}` : `/premium?plan=${plan}`);
+  if (Platform.OS === 'web') { if (window.confirm(`${err.message}\n\nVer o Sintonia ${PLAN_NAME[plan]}?`)) go(); }
+  else Alert.alert(pack ? 'Ganhe mais destaque' : `Sintonia ${PLAN_NAME[plan]}`, err.message, [{ text: 'Agora não', style: 'cancel' }, { text: 'Ver opções', onPress: go }]);
+  return true;
+}
+
+export const VerifiedBadge = ({ size = 20 }: { size?: number }) => <Ionicons name="checkmark-circle" size={size} color="#1d9bf0" accessibilityLabel="Perfil verificado" />;

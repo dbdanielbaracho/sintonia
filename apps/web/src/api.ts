@@ -4,19 +4,28 @@ export type Gender = 'man' | 'woman' | 'nonbinary';
 export interface Photo { id: string; url: string }
 export interface Profile {
   id: string; name: string; age: number; gender: Gender; bio: string; job: string; school: string; city: string;
-  interests: string[]; relationshipGoal: Goal | null; photos: Photo[]; distanceKm: number | null; recentlyActive: boolean; superlikedYou?: boolean;
+  interests: string[]; relationshipGoal: Goal | null; photos: Photo[];
+  prompts: { q: string; a: string }[]; lifestyle: Record<string, string>; heightCm: number | null;
+  anthem: Anthem | null; verified: boolean; note?: string | null; reason?: string; distanceKm: number | null; recentlyActive: boolean; superlikedYou?: boolean;
 }
 export interface Me extends Profile {
   email: string; birthdate: string; showMe: Gender[]; minAge: number; maxAge: number; maxDistanceKm: number;
   discoverable: boolean; onboarded: boolean; hasLocation: boolean; isPremium: boolean; premiumUntil: string | null;
   boostUntil: string | null; isAdmin: boolean; hasPassword: boolean; loginMethods: string[];
   phone: string | null; phoneVerified: boolean; termsAccepted: boolean; missingSteps: string[]; minPhotos: number;
+  plan: Plan; planLabel: string; planUntil: string | null; hasSubscription: boolean; superlikeCredits: number; boostCredits: number;
+  passport: { lat: number; lng: number; city: string } | null; incognito: boolean; verificationPending: boolean;
 }
+export type Plan = 'free' | 'plus' | 'gold' | 'platinum';
+export interface Anthem { title: string; artist: string; spotifyId?: string; image?: string }
+export const PLAN_RANK: Record<Plan, number> = { free: 0, plus: 1, gold: 2, platinum: 3 };
+export const PLAN_NAME: Record<Plan, string> = { free: 'Grátis', plus: 'Plus', gold: 'Gold', platinum: 'Platinum' };
+export const hasPlan = (me: { plan: Plan } | null, p: Plan) => !!me && PLAN_RANK[me.plan] >= PLAN_RANK[p];
 export interface MatchItem {
   matchId: string; matchedAt: string; user: Profile; unread: number;
   lastMessage: { body: string; mine: boolean; createdAt: string } | null;
 }
-export interface Message { id: string; matchId: string; senderId: string; body: string; createdAt: string; readAt: string | null }
+export interface Message { id: string; matchId: string; senderId: string; body: string; gifUrl: string | null; createdAt: string; readAt: string | null }
 
 export type Goal = 'long_term' | 'long_open_short' | 'short_open_long' | 'short_term' | 'friends' | 'figuring_out';
 // Mesmas opções do "O que você procura?" do Tinder
@@ -85,3 +94,12 @@ export async function freshAccessToken() {
   try { await api('/me'); } catch { /* ignore */ }
   return store.access;
 }
+
+export interface Catalog {
+  prompts: string[];
+  lifestyle: Record<string, { label: string; options: string[] }>;
+  features: { gifs: boolean; songs: boolean; video: boolean };
+  freeLikesPer12h: number;
+}
+let catalogPromise: Promise<Catalog> | null = null;
+export const loadCatalog = () => (catalogPromise ??= api<Catalog>('/catalog'));

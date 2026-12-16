@@ -4,13 +4,17 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { one, q, tx } from '../db.js';
 import { HttpError, parse, ageFrom, type AuthedRequest } from '../lib.js';
-import { meProfile, recomputeOnboarded, GOALS } from '../profiles.js';
+import { meProfile, recomputeOnboarded, GOALS, MAX_PHOTOS } from '../profiles.js';
+import { PROMPTS, LIFESTYLE, VERIFY_POSES } from '../catalog.js';
+import { has, requireFeature } from '../plans.js';
+import { compareFaces } from '../external.js';
+import crypto from 'node:crypto';
 import { ALLOWED_MIME, savePhoto, deletePhoto } from '../storage.js';
+void has;
 import { moderatePhoto, sendSmsCode, checkSmsCode } from '../external.js';
 import { Phone } from './auth.js';
 
 const r = Router();
-const MAX_PHOTOS = 6;
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024, files: 1 },
@@ -42,6 +46,11 @@ const Patch = z
     relationshipGoal: z.enum(GOALS).nullable(),
     birthdate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'use AAAA-MM-DD'),
     acceptRules: z.literal(true),
+    prompts: z.array(z.object({ q: z.enum(PROMPTS), a: z.string().trim().min(1).max(150) })).max(3),
+    lifestyle: z.object(Object.fromEntries(Object.entries(LIFESTYLE).map(([k, v]) => [k, z.enum(v.options as unknown as [string, ...string[]]).nullable().optional()]))),
+    heightCm: z.number().int().min(120).max(230).nullable(),
+    anthem: z.object({ title: z.string().trim().min(1).max(100), artist: z.string().trim().max(100), spotifyId: z.string().max(64).optional(), image: z.string().url().max(500).optional() }).nullable(),
+    incognito: z.boolean(),
   })
   .partial();
 
@@ -49,6 +58,7 @@ const COLS: Record<string, string> = {
   name: 'name', bio: 'bio', job: 'job', school: 'school', city: 'city', gender: 'gender',
   interests: 'interests', showMe: 'show_me', minAge: 'min_age', maxAge: 'max_age',
   maxDistanceKm: 'max_distance_km', discoverable: 'discoverable', relationshipGoal: 'relationship_goal',
+  prompts: 'prompts', lifestyle: 'lifestyle', heightCm: 'height_cm', anthem: 'anthem', incognito: 'incognito',
 };
 
 r.patch('/', async (req, res) => {
@@ -72,11 +82,15 @@ r.patch('/', async (req, res) => {
   }
   if (acceptRules) await q('UPDATE users SET terms_accepted_at = COALESCE(terms_accepted_at, now()) WHERE id=$1', [uid(req)]);
   if (body.showMe) await q('UPDATE users SET show_me_set = true WHERE id=$1', [uid(req)]);
+  if (body.incognito) requireFeature(await one('SELECT * FROM users WHERE id=$1', [uid(req)]), 'incognito', 'O modo Incógnito é um recurso do Sintonia Plus.');
+  if (body.prompts && new Set(body.prompts.map((p) => p.q)).size !== body.prompts.length) throw new HttpError(400, 'Escolha perguntas diferentes');
+  if (body.lifestyle) body.lifestyle = Object.fromEntries(Object.entries(body.lifestyle).filter(([, v]) => v)) as any;
 
   const entries = Object.entries(body).filter(([, v]) => v !== undefined);
   if (entries.length) {
     const sets = entries.map(([k], i) => `${COLS[k]} = $${i + 2}`).join(', ');
-    await q(`UPDATE users SET ${sets} WHERE id = $1`, [uid(req), ...entries.map(([, v]) => v)]);
+    const toDb = (k: string, v: unknown) => (['prompts', 'lifestyle', 'anthem'].includes(k) && v !== null ? JSON.stringify(v) : v);
+    await q(`UPDATE users SET ${sets} WHERE id = $1`, [uid(req), ...entries.map(([k, v]) => toDb(k, v))]);
   }
   await recomputeOnboarded(uid(req));
   res.json(await meProfile(uid(req)));
@@ -105,11 +119,66 @@ r.post('/phone/verify', async (req, res) => {
   const { phone, code } = parse(z.object({ phone: Phone, code: z.string().trim().regex(/^\d{4,10}$/, 'código inválido') }), req.body);
   if (!(await checkSmsCode(phone, code))) throw new HttpError(400, 'Código incorreto ou expirado');
   try {
-    await q('UPDATE users SET phone=$2, phone_verified_at=now() WHERE id=$1', [uid(req), phone]);
+    await q(`UPDATE users SET phone=$2, phone_verified_at=now(), phone_hash=encode(digest($2, 'sha256'), 'hex') WHERE id=$1`, [uid(req), phone]);
   } catch {
     throw new HttpError(409, 'Este número já está em outra conta.');
   }
   await recomputeOnboarded(uid(req));
+  res.json(await meProfile(uid(req)));
+});
+
+// ---------- Passaporte (Plus+): procurar pessoas em outra cidade ----------
+r.put('/passport', async (req, res) => {
+  const me = await one('SELECT * FROM users WHERE id=$1', [uid(req)]);
+  requireFeature(me, 'passport', 'O Passaporte é um recurso do Sintonia Plus.');
+  const { lat, lng, city } = parse(z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), city: z.string().trim().min(1).max(120) }), req.body);
+  await q('UPDATE users SET passport_lat=$2, passport_lng=$3, passport_city=$4 WHERE id=$1', [uid(req), lat, lng, city]);
+  res.json(await meProfile(uid(req)));
+});
+r.delete('/passport', async (req, res) => {
+  await q('UPDATE users SET passport_lat=NULL, passport_lng=NULL, passport_city=NULL WHERE id=$1', [uid(req)]);
+  res.json(await meProfile(uid(req)));
+});
+
+// ---------- Bloquear contatos da agenda (só o hash do número sai do celular) ----------
+r.put('/blocked-contacts', async (req, res) => {
+  const { hashes } = parse(z.object({ hashes: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(5000) }), req.body);
+  await tx(async (c) => {
+    await c.query('DELETE FROM blocked_contacts WHERE user_id=$1', [uid(req)]);
+    if (hashes.length)
+      await c.query('INSERT INTO blocked_contacts(user_id, phone_hash) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING', [uid(req), [...new Set(hashes)]]);
+  });
+  res.json({ count: hashes.length });
+});
+r.get('/blocked-contacts', async (req, res) => {
+  const row = await one<{ n: number }>('SELECT count(*)::int n FROM blocked_contacts WHERE user_id=$1', [uid(req)]);
+  res.json({ count: row!.n });
+});
+
+// ---------- Verificação por selfie (selo azul) ----------
+r.post('/verification/start', async (req, res) => {
+  const me = await one('SELECT verified FROM users WHERE id=$1', [uid(req)]);
+  if (me.verified) throw new HttpError(409, 'Seu perfil já é verificado');
+  const pose = VERIFY_POSES[crypto.randomInt(VERIFY_POSES.length)];
+  await q(`DELETE FROM verifications WHERE user_id=$1 AND status='pending' AND selfie_key IS NULL`, [uid(req)]);
+  const v = await one('INSERT INTO verifications(user_id, pose) VALUES ($1,$2) RETURNING id, pose', [uid(req), pose]);
+  res.json(v);
+});
+
+r.post('/verification/:id/selfie', upload.single('selfie'), async (req, res) => {
+  if (!req.file) throw new HttpError(400, 'Envie a selfie (campo "selfie")');
+  const v = await one(`SELECT * FROM verifications WHERE id=$1 AND user_id=$2 AND status='pending' AND selfie_key IS NULL`, [req.params.id, uid(req)]);
+  if (!v) throw new HttpError(404, 'Verificação não encontrada. Comece de novo.');
+  const saved = await savePhoto(uid(req), req.file.buffer, req.file.mimetype, 'private/verifications');
+  // Com AWS Rekognition configurado, comparamos o rosto da selfie com a foto principal automaticamente.
+  const main = await one<{ storage_key: string | null; url: string }>('SELECT storage_key, url FROM photos WHERE user_id=$1 ORDER BY position LIMIT 1', [uid(req)]);
+  const sim = main?.storage_key ? await compareFaces(req.file.buffer, main.storage_key) : null;
+  if (sim != null && sim >= 90) {
+    await q(`UPDATE verifications SET selfie_key=$2, similarity=$3, status='approved', reviewed_at=now() WHERE id=$1`, [v.id, saved.key, sim]);
+    await q('UPDATE users SET verified=true WHERE id=$1', [uid(req)]);
+  } else {
+    await q('UPDATE verifications SET selfie_key=$2, similarity=$3 WHERE id=$1', [v.id, saved.key, sim]);
+  }
   res.json(await meProfile(uid(req)));
 });
 

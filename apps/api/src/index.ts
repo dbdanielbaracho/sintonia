@@ -10,7 +10,7 @@ import { rateLimit } from 'express-rate-limit';
 import { Server } from 'socket.io';
 import { HttpError, requireAuth, verifyAccess } from './lib.js';
 import { one } from './db.js';
-import { setIO, emitTo } from './realtime.js';
+import { setIO, emitTo, notify } from './realtime.js';
 import { readPhoto } from './storage.js';
 import authRoutes from './routes/auth.js';
 import meRoutes from './routes/me.js';
@@ -18,6 +18,7 @@ import discoverRoutes from './routes/discover.js';
 import matchRoutes, { sendMessage, markRead, loadMatch } from './routes/matches.js';
 import safetyRoutes from './routes/safety.js';
 import premiumRoutes, { stripeWebhook } from './routes/premium.js';
+import miscRoutes from './routes/misc.js';
 
 const app = express();
 const server = http.createServer(app);
@@ -38,6 +39,7 @@ app.get('/api/health', async (_req, res) => {
 
 app.get('/media/*key', async (req, res) => {
   const key = ([] as string[]).concat((req.params as any).key).join('/');
+  if (!key.startsWith('photos/')) return res.status(404).end(); // selfies de verificação nunca são públicas
   const file = await readPhoto(key);
   if (!file) return res.status(404).end();
   res.setHeader('Content-Type', file.type);
@@ -57,6 +59,7 @@ app.get('/api/legal', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api', miscRoutes);
 app.use('/api/premium', premiumRoutes);
 app.use('/api/me', requireAuth, meRoutes);
 app.use('/api/matches', requireAuth, matchRoutes);
@@ -74,7 +77,7 @@ if (fs.existsSync(webDist)) {
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Rota não encontrada')));
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const status = err instanceof HttpError ? err.status : err?.status ?? 500;
-  if (status >= 500) console.error(err);
+  if (status >= 500 && !(err instanceof HttpError)) console.error(err);
   res.status(status).json({ error: status >= 500 ? 'Erro interno' : err.message, code: err.code });
 });
 
@@ -96,9 +99,9 @@ io.on('connection', (socket) => {
   const userId = (socket.data as any).userId as string;
   socket.join(`user:${userId}`);
 
-  socket.on('message:send', async (p: { matchId: string; body: string }, ack?: (r: unknown) => void) => {
+  socket.on('message:send', async (p: { matchId: string; body: string; gifUrl?: string }, ack?: (r: unknown) => void) => {
     try {
-      ack?.({ ok: true, message: await sendMessage(p.matchId, userId, p.body) });
+      ack?.({ ok: true, message: await sendMessage(p.matchId, userId, p.body, p.gifUrl) });
     } catch (e: any) {
       ack?.({ ok: false, error: e.message });
     }
@@ -106,6 +109,19 @@ io.on('connection', (socket) => {
   socket.on('message:read', async (p: { matchId: string }) => {
     await markRead(p.matchId, userId).catch(() => {});
   });
+  // Chamada de vídeo entre matches (WebRTC): o servidor só repassa a sinalização.
+  for (const ev of ['call:invite', 'call:accept', 'call:reject', 'call:end', 'call:signal'] as const) {
+    socket.on(ev, async (p: { matchId: string; [k: string]: unknown }) => {
+      try {
+        const m = await loadMatch(String(p.matchId), userId);
+        if (ev === 'call:invite') {
+          const me = await one<{ name: string }>('SELECT name FROM users WHERE id=$1', [userId]);
+          emitTo(m.otherId, ev, { ...p, matchId: m.id, from: userId, fromName: me?.name });
+          notify(m.otherId, me?.name ?? 'Sintonia', 'Está te chamando para uma videochamada 📹', { matchId: m.id });
+        } else emitTo(m.otherId, ev, { ...p, matchId: m.id, from: userId });
+      } catch {}
+    });
+  }
   socket.on('typing', async (p: { matchId: string; typing: boolean }) => {
     try {
       const m = await loadMatch(p.matchId, userId);

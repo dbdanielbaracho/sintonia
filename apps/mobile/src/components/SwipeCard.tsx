@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { media, goalLabel, type Profile } from '../lib/api';
 import { C } from '../lib/theme';
+import { VerifiedBadge } from './ui';
 
 export type SwipeAction = 'like' | 'pass' | 'superlike';
 export interface SwipeCardHandle { fling: (a: SwipeAction) => void }
@@ -61,16 +62,25 @@ const SwipeCard = forwardRef<SwipeCardHandle, { profile: Profile; top: boolean; 
         <Animated.Text style={[st.stamp, { right: 24, color: C.nope, borderColor: C.nope, opacity: nopeO, transform: [{ rotate: '16deg' }] }]}>NÃO</Animated.Text>
         <Animated.Text style={[st.stamp, { alignSelf: 'center', top: '55%', color: C.super, borderColor: C.super, opacity: superO }]}>SUPER</Animated.Text>
         {profile.superlikedYou && <Text style={st.ribbon}>⭐ Te deu um Super Like</Text>}
+        {!!profile.note && <Text style={st.note}>💬 “{profile.note}”</Text>}
         <View style={st.info} pointerEvents="box-none">
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={st.name}>{profile.name} <Text style={{ fontWeight: '400' }}>{profile.age}</Text></Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+              <Text style={st.name}>{profile.name} <Text style={{ fontWeight: '400' }}>{profile.age}</Text></Text>
+              {profile.verified && <VerifiedBadge size={24} />}
+            </View>
             <Pressable onPress={onInfo} hitSlop={10}><Ionicons name="information-circle" size={30} color="#fff" /></Pressable>
           </View>
           {profile.recentlyActive && <Text style={st.line}><Text style={{ color: C.like }}>●</Text> Ativo recentemente</Text>}
           {photo === 0 && !!goalLabel(profile.relationshipGoal) && <Text style={[st.line, { backgroundColor: 'rgba(255,255,255,.2)', alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 99, overflow: 'hidden' }]}>{goalLabel(profile.relationshipGoal)!.emoji} {goalLabel(profile.relationshipGoal)!.label}</Text>}
           {photo === 0 && !!profile.job && <Text style={st.line}>💼 {profile.job}</Text>}
           {profile.distanceKm != null && <Text style={st.line}>📍 a {profile.distanceKm} km</Text>}
-          {photo > 0 && !!profile.bio && <Text style={st.line} numberOfLines={3}>{profile.bio}</Text>}
+          {photo === 1 && !!profile.bio && <Text style={st.line} numberOfLines={3}>{profile.bio}</Text>}
+          {photo > 1 && !!profile.prompts?.[(photo - 2) % Math.max(1, profile.prompts.length)] && (() => {
+            const pr = profile.prompts[(photo - 2) % profile.prompts.length];
+            return <View style={{ marginTop: 6 }}><Text style={[st.line, { opacity: 0.85 }]}>{pr.q}</Text><Text style={[st.line, { fontSize: 20, fontWeight: '700' }]}>{pr.a}</Text></View>;
+          })()}
+          {photo > 1 && !profile.prompts?.length && !!profile.interests.length && <Text style={st.line}>{profile.interests.slice(0, 4).join(' · ')}</Text>}
         </View>
       </Animated.View>
     );
@@ -86,6 +96,7 @@ const st = StyleSheet.create({
   taps: { position: 'absolute', top: 0, left: 0, right: 0, bottom: '35%', flexDirection: 'row' },
   stamp: { position: 'absolute', top: 48, fontSize: 38, fontWeight: '900', borderWidth: 5, borderRadius: 10, paddingHorizontal: 12, letterSpacing: 2 },
   ribbon: { position: 'absolute', top: 22, alignSelf: 'center', backgroundColor: C.super, color: '#fff', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 99, fontWeight: '700', overflow: 'hidden' },
+  note: { position: 'absolute', top: 56, left: 14, right: 14, backgroundColor: 'rgba(255,255,255,.95)', color: C.fg, padding: 10, borderRadius: 14, overflow: 'hidden', fontSize: 14 },
   info: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 18 },
   name: { color: '#fff', fontSize: 30, fontWeight: '800' },
   line: { color: '#fff', fontSize: 15, marginTop: 4 },

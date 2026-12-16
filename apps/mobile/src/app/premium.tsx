@@ -1,49 +1,114 @@
+// Assinaturas no estilo Tinder: Plus / Gold / Platinum (1, 6 ou 12 meses) e compras avulsas.
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as Linking from 'expo-linking';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api } from '@/lib/api';
+import { api, hasPlan, PLAN_COLOR, PLAN_NAME, PLAN_RANK, type Plan } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { Btn, notifyMsg } from '@/components/ui';
 import { C, s } from '@/lib/theme';
 
-interface Plan { id: string; months: number; priceCents: number; label: string }
+type Paid = Exclude<Plan, 'free'>;
+interface PlanInfo { id: Paid; label: string; features: string[]; options: { months: 1 | 6 | 12; priceCents: number }[] }
+interface Data { enabled: boolean; plans: PlanInfo[]; packs: { id: string; label: string; priceCents: number }[] }
 const brl = (c: number) => `R$ ${(c / 100).toFixed(2).replace('.', ',')}`;
-const PERKS = [['❤️', 'Curtidas ilimitadas'], ['👀', 'Veja quem curtiu você'], ['↩️', 'Volte atrás no último swipe'], ['⭐', '5 Super Likes por dia'], ['⚡', '1 Boost por dia']];
+const PITCH: Record<Paid, string> = {
+  plus: 'Curta sem limites e viaje com o Passaporte.',
+  gold: 'Veja quem já curtiu você e dê match na hora.',
+  platinum: 'Seja visto primeiro e mande mensagem antes do match.',
+};
+const FEATURES: [string, Plan][] = [
+  ['Curtidas ilimitadas', 'plus'], ['Voltar atrás ilimitado', 'plus'], ['Passaporte', 'plus'], ['Modo Incógnito', 'plus'],
+  ['Veja quem curtiu você', 'gold'], ['Destaques do dia', 'gold'], ['5 Super Likes por semana', 'gold'], ['1 Boost por mês', 'gold'],
+  ['Mensagem antes do match', 'platinum'], ['Curtida prioritária', 'platinum'], ['Confirmação de leitura', 'platinum'],
+];
 
 export default function Premium() {
   const { me, reloadMe } = useSession();
-  const [plans, setPlans] = useState<{ enabled: boolean; plans: Plan[] } | null>(null);
-  const [sel, setSel] = useState('semester');
+  const params = useLocalSearchParams<{ plan?: string; pack?: string }>();
+  const [data, setData] = useState<Data | null>(null);
+  const [tab, setTab] = useState<Paid>((['plus', 'gold', 'platinum'].includes(params.plan ?? '') ? params.plan : 'gold') as Paid);
+  const [months, setMonths] = useState<1 | 6 | 12>(6);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => { api('/premium/plans').then(setPlans); return () => { reloadMe(); }; }, [reloadMe]);
+  useEffect(() => { api<Data>('/premium/plans').then(setData).catch(() => {}); return () => { reloadMe(); }; }, [reloadMe]);
 
-  const buy = async () => {
-    try { const { url } = await api('/premium/checkout', { body: { planId: sel } }); await Linking.openURL(url); }
+  const go = async (path: string, body: object) => {
+    setBusy(true);
+    try { const { url } = await api(path, { body }); await Linking.openURL(url); }
     catch (e: any) { notifyMsg(e.message); }
+    finally { setBusy(false); }
   };
+
+  const plan = data?.plans.find((p) => p.id === tab);
+  const [c1, c2] = PLAN_COLOR[tab];
+  const subscribed = hasPlan(me, tab) && me?.hasSubscription;
 
   return (
     <SafeAreaView style={s.screen}>
       <ScrollView contentContainerStyle={s.pad}>
         <Text style={[s.link, { textAlign: 'right' }]} onPress={() => router.back()}>Fechar</Text>
-        <Text style={[s.h1, { color: '#f59f00' }]}>Sintonia Premium ✦</Text>
-        {me?.isPremium && <Text style={{ color: '#0b7a52', marginBottom: 8 }}>Você é Premium até {new Date(me.premiumUntil!).toLocaleDateString('pt-BR')}.</Text>}
-        {PERKS.map(([i, t]) => (
-          <View key={t} style={[s.row, { paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }]}><Text style={{ fontSize: 22 }}>{i}</Text><Text style={{ fontSize: 16 }}>{t}</Text></View>
-        ))}
+        {me && me.plan !== 'free' && <Text style={{ color: '#0b7a52', marginBottom: 8 }}>Você é {PLAN_NAME[me.plan]}{me.planUntil ? ` até ${new Date(me.planUntil).toLocaleDateString('pt-BR')}` : ''}.</Text>}
+
+        <View style={{ flexDirection: 'row', backgroundColor: C.soft, borderRadius: 99, padding: 4, gap: 4 }}>
+          {(['plus', 'gold', 'platinum'] as const).map((p) => (
+            <Pressable key={p} onPress={() => setTab(p)} style={{ flex: 1, padding: 9, borderRadius: 99, backgroundColor: tab === p ? PLAN_COLOR[p][1] : 'transparent' }}>
+              <Text style={{ textAlign: 'center', fontWeight: '800', color: tab === p ? '#fff' : C.muted }}>{PLAN_NAME[p]}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <LinearGradient colors={[c1, c2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 18, padding: 22, marginTop: 14 }}>
+          <Text style={{ color: '#fff', fontSize: 24, fontWeight: '800' }}>Sintonia {PLAN_NAME[tab]}</Text>
+          <Text style={{ color: '#fff', opacity: 0.92, marginTop: 4 }}>{PITCH[tab]}</Text>
+        </LinearGradient>
+
         <View style={{ flexDirection: 'row', gap: 8, marginVertical: 18 }}>
-          {plans?.plans.map((p) => (
-            <Pressable key={p.id} onPress={() => setSel(p.id)} style={{ flex: 1, borderWidth: 2, borderColor: sel === p.id ? C.gold : C.line, backgroundColor: sel === p.id ? '#fffaf0' : '#fff', borderRadius: 14, padding: 12, alignItems: 'center', gap: 4 }}>
-              <Text style={{ fontWeight: '700' }}>{p.label}</Text>
-              <Text style={{ fontSize: 17, fontWeight: '800' }}>{brl(p.priceCents / p.months)}</Text>
+          {plan?.options.map((o) => (
+            <Pressable key={o.months} onPress={() => setMonths(o.months)} style={{ flex: 1, borderWidth: 2, borderColor: months === o.months ? c2 : C.line, borderRadius: 14, padding: 10, alignItems: 'center', gap: 3 }}>
+              {o.months !== 1 && <Text style={{ fontSize: 10, fontWeight: '800', color: c2 }}>{o.months === 6 ? 'MAIS POPULAR' : 'MELHOR PREÇO'}</Text>}
+              <Text style={{ fontWeight: '700' }}>{o.months} {o.months === 1 ? 'mês' : 'meses'}</Text>
+              <Text style={{ fontSize: 16, fontWeight: '800' }}>{brl(o.priceCents / o.months)}</Text>
               <Text style={[s.muted, { fontSize: 11 }]}>por mês</Text>
             </Pressable>
           ))}
         </View>
-        {plans?.enabled ? <Btn title="Continuar para o pagamento" variant="gold" onPress={buy} /> : <Text style={[s.muted, { textAlign: 'center' }]}>Pagamentos ainda não configurados neste servidor.</Text>}
-        <Text style={[s.muted, { fontSize: 12, marginTop: 12 }]}>Pagamento único pelo Stripe, sem renovação automática. Depois de pagar, volte ao app.</Text>
+
+        {data?.enabled ? (
+          subscribed
+            ? <Btn title="Gerenciar ou cancelar assinatura" variant="outline" disabled={busy} onPress={() => go('/premium/portal', {})} />
+            : <Btn title={busy ? 'Abrindo pagamento…' : `Assinar ${PLAN_NAME[tab]}`} variant="gold" disabled={busy} onPress={() => go('/premium/checkout', { plan: tab, months })} />
+        ) : <Text style={[s.muted, { textAlign: 'center' }]}>Pagamentos ainda não configurados neste servidor.</Text>}
+        <Text style={[s.muted, { fontSize: 12, marginTop: 10, textAlign: 'center' }]}>Renova automaticamente. Cancele quando quiser. Direito de arrependimento de 7 dias. Depois de pagar, volte ao app.</Text>
+
+        <Text style={s.h4}>O que vem no {PLAN_NAME[tab]}</Text>
+        {FEATURES.map(([f, min]) => {
+          const ok = PLAN_RANK[tab] >= PLAN_RANK[min];
+          return (
+            <View key={f} style={[s.row, { paddingVertical: 9, borderBottomWidth: 1, borderColor: C.line }]}>
+              <Text style={{ color: ok ? C.like : '#c9c5d3', fontWeight: '800', width: 18 }}>{ok ? '✓' : '—'}</Text>
+              <Text style={{ color: ok ? C.fg : C.muted }}>{f}</Text>
+            </View>
+          );
+        })}
+
+        {!!data?.packs.length && (
+          <>
+            <Text style={s.h4}>Compras avulsas</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {data.packs.map((p) => (
+                <Pressable key={p.id} disabled={!data.enabled || busy} onPress={() => go('/premium/packs/checkout', { packId: p.id })}
+                  style={{ width: '31%', borderWidth: 2, borderColor: params.pack && p.id.startsWith(params.pack) ? C.g2 : C.line, borderRadius: 14, padding: 10, alignItems: 'center', opacity: data.enabled ? 1 : 0.5 }}>
+                  <Text style={{ fontSize: 22 }}>{p.id.startsWith('boost') ? '⚡' : '⭐'}</Text>
+                  <Text style={{ fontWeight: '700', textAlign: 'center', fontSize: 13 }}>{p.label}</Text>
+                  <Text style={s.muted}>{brl(p.priceCents)}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, media, type Message, type Profile } from '../api';
 import { useSession } from '../session';
 import { Icon } from '../components/Icon';
 import ProfileSheet from '../components/ProfileSheet';
 import ReportDialog from '../components/ReportDialog';
+import GifPicker from '../components/GifPicker';
+import { startCall } from '../components/VideoCall';
+import { VerifiedBadge } from '../components/SwipeCard';
+import { useCatalog } from '../hooks/useCatalog';
 
 const ICEBREAKERS = ['Qual foi a melhor viagem da sua vida?', 'Pizza de domingo ou churrasco?', 'Que música você tá ouvindo sem parar?'];
 
 export default function Chat() {
   const { matchId = '' } = useParams();
+  const [search, setSearch] = useSearchParams();
   const { me, socket, refreshUnread } = useSession();
   const nav = useNavigate();
   const [user, setUser] = useState<Profile | null>(null);
@@ -20,13 +25,19 @@ export default function Chat() {
   const [sheet, setSheet] = useState(false);
   const [report, setReport] = useState(false);
   const [hasMore, setHasMore] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
+  const [receipts, setReceipts] = useState(false);
+  const catalog = useCatalog();
   const bottom = useRef<HTMLDivElement>(null);
   const typingTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     api(`/matches/${matchId}/messages`).then((d) => {
       setUser(d.user);
+      // Veio do app ("Atender no navegador"): liga de volta automaticamente.
+      if (search.get('call') === '1') { setSearch({}, { replace: true }); setTimeout(() => startCall(matchId, d.user), 600); }
       setMsgs(d.messages);
+      setReceipts(!!d.readReceipts);
       setHasMore(d.messages.length === 50);
       api(`/matches/${matchId}/read`, { body: {} }).then(refreshUnread).catch(() => {});
     }).catch(() => nav('/matches'));
@@ -53,18 +64,18 @@ export default function Chat() {
 
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs.length, typing]);
 
-  const send = async (e?: FormEvent, preset?: string) => {
+  const send = async (e?: FormEvent, preset?: string, gifUrl?: string) => {
     e?.preventDefault();
-    const body = (preset ?? text).trim();
-    if (!body) return;
-    setText('');
+    const body = gifUrl ? '' : (preset ?? text).trim();
+    if (!body && !gifUrl) return;
+    if (!gifUrl) setText('');
     socket?.emit('typing', { matchId, typing: false });
     if (socket?.connected) {
-      socket.emit('message:send', { matchId, body }, (r: any) => {
+      socket.emit('message:send', { matchId, body, gifUrl }, (r: any) => {
         if (r.ok) setMsgs((l) => (l.some((x) => x.id === r.message.id) ? l : [...l, r.message]));
       });
     } else {
-      const m = await api<Message>(`/matches/${matchId}/messages`, { body: { body } });
+      const m = await api<Message>(`/matches/${matchId}/messages`, { body: { body, gifUrl } });
       setMsgs((l) => [...l, m]);
     }
   };
@@ -97,8 +108,9 @@ export default function Chat() {
         <button className="icon-btn" onClick={() => nav('/matches')} aria-label="Voltar"><Icon name="back" /></button>
         <button className="chat-who" onClick={() => setSheet(true)}>
           <img src={media(user.photos[0]?.url ?? '')} alt="" />
-          <b>{user.name}</b>
+          <b>{user.name}</b>{user.verified && <VerifiedBadge size={16} />}
         </button>
+        {catalog?.features.video && <button className="icon-btn" onClick={() => startCall(matchId, user)} aria-label="Videochamada">📹</button>}
         <button className="icon-btn" onClick={() => setMenu(!menu)} aria-label="Opções"><Icon name="more" /></button>
         {menu && (
           <div className="menu" onClick={() => setMenu(false)}>
@@ -120,17 +132,19 @@ export default function Chat() {
         {msgs.map((m) => {
           const mine = m.senderId === me?.id;
           return (
-            <div key={m.id} className={mine ? 'bubble mine' : 'bubble'}>
-              {m.body}
+            <div key={m.id} className={m.gifUrl ? (mine ? 'bubble mine gif' : 'bubble gif') : mine ? 'bubble mine' : 'bubble'}>
+              {m.gifUrl ? <img src={m.gifUrl} alt="GIF" loading="lazy" /> : m.body}
               <small>{new Date(m.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>
             </div>
           );
         })}
-        {lastMine?.readAt && msgs[msgs.length - 1]?.id === lastMine.id && <p className="seen">Visto</p>}
+        {receipts && lastMine?.readAt && msgs[msgs.length - 1]?.id === lastMine.id && <p className="seen">Visto</p>}
         {typing && <div className="bubble typing"><span /><span /><span /></div>}
         <div ref={bottom} />
       </div>
+      {gifOpen && <GifPicker onClose={() => setGifOpen(false)} onPick={(url) => { setGifOpen(false); send(undefined, undefined, url); }} />}
       <form className="composer" onSubmit={send}>
+        {catalog?.features.gifs && <button type="button" className="gif-btn" onClick={() => setGifOpen(!gifOpen)}>GIF</button>}
         <input placeholder="Escreva uma mensagem" maxLength={2000} value={text} onChange={(e) => onType(e.target.value)} />
         <button className="send" disabled={!text.trim()} aria-label="Enviar"><Icon name="send" /></button>
       </form>

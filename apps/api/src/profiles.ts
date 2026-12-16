@@ -1,8 +1,10 @@
 import { q, one } from './db.js';
-import { ageFrom, isPremium } from './lib.js';
+import { ageFrom } from './lib.js';
+import { currentPlan, PLAN_LABEL, RANK } from './plans.js';
 import { config } from './external.js';
 
-export const MIN_PHOTOS = 2; // o Tinder pede pelo menos 2 fotos
+export const MIN_PHOTOS = 2;
+export const MAX_PHOTOS = 9; // como no Tinder // o Tinder pede pelo menos 2 fotos
 export const GOALS = ['long_term', 'long_open_short', 'short_open_long', 'short_term', 'friends', 'figuring_out'] as const;
 
 export const DISTANCE_SQL = (latA: string, lngA: string, latB: string, lngB: string) => `
@@ -37,6 +39,11 @@ export function publicProfile(u: any, photos: { id: string; url: string }[] = []
     city: u.city,
     interests: u.interests ?? [],
     relationshipGoal: u.relationship_goal ?? null,
+    prompts: u.prompts ?? [],
+    lifestyle: u.lifestyle ?? {},
+    heightCm: u.height_cm ?? null,
+    anthem: u.anthem ?? null,
+    verified: !!u.verified,
     photos,
     distanceKm: distanceKm == null ? null : Math.max(1, Math.round(distanceKm)),
     recentlyActive: u.last_active_at ? Date.now() - new Date(u.last_active_at).getTime() < 3600_000 * 24 : false,
@@ -71,7 +78,8 @@ export async function meProfile(userId: string) {
   const u = await one('SELECT * FROM users WHERE id=$1', [userId]);
   if (!u) return null;
   const photos = (await photosFor([userId])).get(userId) ?? [];
-  const premium = isPremium(u);
+  const plan = currentPlan(u);
+  const pendingVerification = !u.verified && !!(await one(`SELECT 1 FROM verifications WHERE user_id=$1 AND status='pending'`, [userId]));
   return {
     ...publicProfile(u, photos),
     email: u.email,
@@ -83,9 +91,18 @@ export async function meProfile(userId: string) {
     discoverable: u.discoverable,
     onboarded: u.onboarded,
     hasLocation: u.lat != null,
-    isPremium: premium,
-    premiumUntil: u.premium_until,
+    plan,
+    planLabel: PLAN_LABEL[plan],
+    planUntil: plan === 'free' ? null : u.plan_until,
+    hasSubscription: !!u.stripe_subscription_id && plan !== 'free',
+    isPremium: RANK[plan] > 0,
+    premiumUntil: plan === 'free' ? null : u.plan_until,
     boostUntil: u.boost_until,
+    superlikeCredits: u.superlike_credits,
+    boostCredits: u.boost_credits,
+    passport: u.passport_lat != null ? { lat: u.passport_lat, lng: u.passport_lng, city: u.passport_city } : null,
+    incognito: u.incognito,
+    verificationPending: pendingVerification,
     isAdmin: u.is_admin,
     hasPassword: !!u.password_hash,
     loginMethods: [u.phone_verified_at && 'phone', u.password_hash && 'password', u.google_sub && 'google', u.apple_sub && 'apple', u.facebook_sub && 'facebook'].filter(Boolean),

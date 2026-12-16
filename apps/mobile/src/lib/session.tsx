@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { io, type Socket } from 'socket.io-client';
-import { api, tokens, API_URL, setLogoutHandler, type Me, type Profile } from './api';
+import { api, tokens, API_URL, WEB_URL, setLogoutHandler, type Me, type Profile } from './api';
 
 interface MatchPopup { matchId: string; user: Profile }
 interface Session {
@@ -65,6 +65,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       s.on('match:new', (p: MatchPopup) => { setMatchPopup(p); refreshUnread(); });
       s.on('message:new', () => refreshUnread());
       s.on('account:banned', () => { tokens.clear(); setMe(null); });
+      // Videochamada: roda no site (WebRTC). No app, "Atender" encerra o toque e liga de volta pelo navegador.
+      s.on('call:invite', (p: { matchId: string; fromName?: string }) => {
+        const reject = () => s.emit('call:reject', { matchId: p.matchId });
+        const open = () => { s.emit('call:reject', { matchId: p.matchId, app: true }); Linking.openURL(`${WEB_URL}/chat/${p.matchId}?call=1`); };
+        const msg = `${p.fromName ?? 'Seu match'} quer fazer uma videochamada. Ela abre no navegador.`;
+        if (Platform.OS === 'web') { if (window.confirm(`${msg} Atender?`)) open(); else reject(); }
+        else Alert.alert('Videochamada', msg, [{ text: 'Recusar', style: 'cancel', onPress: reject }, { text: 'Atender no navegador', onPress: open }]);
+      });
       sockRef.current = s;
       setSocket(s);
       refreshUnread();

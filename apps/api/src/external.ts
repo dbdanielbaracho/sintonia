@@ -1,6 +1,8 @@
 // Integrações externas: e-mail (Resend), login social (Google/Apple) e moderação de fotos (Sightengine).
 // Cada uma só liga quando as variáveis de ambiente correspondentes existem.
 import crypto from 'node:crypto';
+import { RekognitionClient, CompareFacesCommand } from '@aws-sdk/client-rekognition';
+import { readPhoto } from './storage.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { HttpError } from './lib.js';
 
@@ -151,4 +153,89 @@ export async function moderatePhoto(buf: Buffer, mime: string): Promise<{ ok: bo
     console.warn('[moderação] indisponível', (e as Error).message);
     return { ok: true };
   }
+}
+
+// ---------- Verificação de rosto (AWS Rekognition, opcional) ----------
+// Sem as chaves AWS, a selfie vai para revisão manual no painel de moderação.
+const rekognition = process.env.AWS_REKOGNITION_KEY_ID
+  ? new RekognitionClient({
+      region: process.env.AWS_REKOGNITION_REGION ?? 'us-east-1',
+      credentials: { accessKeyId: process.env.AWS_REKOGNITION_KEY_ID, secretAccessKey: process.env.AWS_REKOGNITION_SECRET ?? '' },
+    })
+  : null;
+
+export async function compareFaces(selfie: Buffer, photoKey: string): Promise<number | null> {
+  if (!rekognition) return null;
+  const photo = await readPhoto(photoKey);
+  if (!photo) return null;
+  try {
+    const r = await rekognition.send(new CompareFacesCommand({
+      SourceImage: { Bytes: selfie }, TargetImage: { Bytes: photo.body }, SimilarityThreshold: 80,
+    }));
+    return r.FaceMatches?.[0]?.Similarity ?? 0;
+  } catch (e) {
+    console.warn('[rekognition]', (e as Error).message);
+    return null;
+  }
+}
+
+// ---------- GIFs (Tenor ou Giphy) ----------
+export async function searchGifs(qs: string): Promise<{ id: string; url: string; preview: string; width: number; height: number }[]> {
+  if (process.env.TENOR_API_KEY) {
+    const u = new URL(qs ? 'https://tenor.googleapis.com/v2/search' : 'https://tenor.googleapis.com/v2/featured');
+    u.search = new URLSearchParams({ key: process.env.TENOR_API_KEY, client_key: 'sintonia', q: qs, limit: '24', locale: 'pt_BR', contentfilter: 'medium', media_filter: 'gif,tinygif' }).toString();
+    const d: any = await (await fetch(u)).json();
+    return (d.results ?? []).map((g: any) => ({
+      id: g.id, url: g.media_formats.gif.url, preview: g.media_formats.tinygif.url,
+      width: g.media_formats.tinygif.dims[0], height: g.media_formats.tinygif.dims[1],
+    }));
+  }
+  if (process.env.GIPHY_API_KEY) {
+    const u = new URL(qs ? 'https://api.giphy.com/v1/gifs/search' : 'https://api.giphy.com/v1/gifs/trending');
+    u.search = new URLSearchParams({ api_key: process.env.GIPHY_API_KEY, q: qs, limit: '24', rating: 'pg-13', lang: 'pt' }).toString();
+    const d: any = await (await fetch(u)).json();
+    return (d.data ?? []).map((g: any) => ({
+      id: g.id, url: g.images.original.url, preview: g.images.fixed_width_small.url,
+      width: Number(g.images.fixed_width_small.width), height: Number(g.images.fixed_width_small.height),
+    }));
+  }
+  throw new HttpError(503, 'GIFs ainda não configurados');
+}
+export const gifsEnabled = () => !!(process.env.TENOR_API_KEY || process.env.GIPHY_API_KEY);
+export const isAllowedGif = (url: string) => /^https:\/\/(media\d*\.tenor\.com|media\d*\.giphy\.com|i\.giphy\.com)\//.test(url);
+
+// ---------- Hino (Spotify, opcional) ----------
+let spotifyToken: { token: string; exp: number } | null = null;
+export async function searchSongs(qs: string) {
+  if (!process.env.SPOTIFY_CLIENT_ID || !process.env.SPOTIFY_CLIENT_SECRET) throw new HttpError(503, 'Busca de músicas não configurada');
+  if (!spotifyToken || spotifyToken.exp < Date.now()) {
+    const r = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Basic ' + Buffer.from(`${process.env.SPOTIFY_CLIENT_ID}:${process.env.SPOTIFY_CLIENT_SECRET}`).toString('base64'),
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: 'grant_type=client_credentials',
+    });
+    const d: any = await r.json();
+    if (!d.access_token) throw new HttpError(502, 'Spotify indisponível');
+    spotifyToken = { token: d.access_token, exp: Date.now() + (d.expires_in - 60) * 1000 };
+  }
+  const u = new URL('https://api.spotify.com/v1/search');
+  u.search = new URLSearchParams({ q: qs, type: 'track', limit: '10', market: 'BR' }).toString();
+  const d: any = await (await fetch(u, { headers: { Authorization: `Bearer ${spotifyToken.token}` } })).json();
+  return (d.tracks?.items ?? []).map((t: any) => ({
+    spotifyId: t.id, title: t.name, artist: t.artists.map((a: any) => a.name).join(', '), image: t.album.images?.at(-1)?.url,
+  }));
+}
+export const songsEnabled = () => !!(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET);
+
+// ---------- Busca de cidades (Passaporte) — Open-Meteo, gratuito e sem chave ----------
+export async function searchCities(qs: string) {
+  const u = new URL('https://geocoding-api.open-meteo.com/v1/search');
+  u.search = new URLSearchParams({ name: qs, count: '8', language: 'pt', format: 'json' }).toString();
+  const d: any = await (await fetch(u)).json();
+  return (d.results ?? []).map((c: any) => ({
+    city: [c.name, c.admin1, c.country].filter(Boolean).join(', '), lat: c.latitude, lng: c.longitude,
+  }));
 }

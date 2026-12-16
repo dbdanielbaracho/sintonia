@@ -10,19 +10,29 @@ export type Gender = 'man' | 'woman' | 'nonbinary';
 export interface Photo { id: string; url: string }
 export interface Profile {
   id: string; name: string; age: number; gender: Gender; bio: string; job: string; school: string; city: string;
-  interests: string[]; relationshipGoal: Goal | null; photos: Photo[]; distanceKm: number | null; recentlyActive: boolean; superlikedYou?: boolean;
+  interests: string[]; relationshipGoal: Goal | null; photos: Photo[];
+  prompts: { q: string; a: string }[]; lifestyle: Record<string, string>; heightCm: number | null;
+  anthem: Anthem | null; verified: boolean; note?: string | null; reason?: string; distanceKm: number | null; recentlyActive: boolean; superlikedYou?: boolean;
 }
 export interface Me extends Profile {
   email: string; birthdate: string; showMe: Gender[]; minAge: number; maxAge: number; maxDistanceKm: number;
   discoverable: boolean; onboarded: boolean; hasLocation: boolean; isPremium: boolean; premiumUntil: string | null;
   boostUntil: string | null; isAdmin: boolean; hasPassword: boolean; loginMethods: string[];
   phone: string | null; phoneVerified: boolean; termsAccepted: boolean; missingSteps: string[]; minPhotos: number;
+  plan: Plan; planLabel: string; planUntil: string | null; hasSubscription: boolean; superlikeCredits: number; boostCredits: number;
+  passport: { lat: number; lng: number; city: string } | null; incognito: boolean; verificationPending: boolean;
 }
+export type Plan = 'free' | 'plus' | 'gold' | 'platinum';
+export interface Anthem { title: string; artist: string; spotifyId?: string; image?: string }
+export const PLAN_RANK: Record<Plan, number> = { free: 0, plus: 1, gold: 2, platinum: 3 };
+export const PLAN_NAME: Record<Plan, string> = { free: 'Grátis', plus: 'Plus', gold: 'Gold', platinum: 'Platinum' };
+export const PLAN_COLOR: Record<Plan, [string, string]> = { free: ['#7b2ff7', '#f107a3'], plus: ['#fd5068', '#ff7854'], gold: ['#f7c948', '#e0a500'], platinum: ['#4a4a4a', '#111111'] };
+export const hasPlan = (me: { plan: Plan } | null, p: Plan) => !!me && PLAN_RANK[me.plan] >= PLAN_RANK[p];
 export interface MatchItem {
   matchId: string; matchedAt: string; user: Profile; unread: number;
   lastMessage: { body: string; mine: boolean; createdAt: string } | null;
 }
-export interface Message { id: string; matchId: string; senderId: string; body: string; createdAt: string; readAt: string | null }
+export interface Message { id: string; matchId: string; senderId: string; body: string; gifUrl: string | null; createdAt: string; readAt: string | null }
 
 export const WEB_URL: string = (Constants.expoConfig?.extra as any)?.webUrl ?? API_URL;
 
@@ -107,3 +117,20 @@ export async function uploadPhoto(uri: string, mime = 'image/jpeg'): Promise<Me>
   }
   return api<Me>('/me/photos', { form });
 }
+
+export interface Catalog {
+  prompts: string[];
+  lifestyle: Record<string, { label: string; options: string[] }>;
+  features: { gifs: boolean; songs: boolean; video: boolean };
+}
+let catalogPromise: Promise<Catalog> | null = null;
+export const loadCatalog = () => (catalogPromise ??= api<Catalog>('/catalog').catch((e) => { catalogPromise = null; throw e; }));
+
+// Erros de plano do servidor (code "upgrade_plus" / "upgrade_gold" / "upgrade_platinum" / "out_of_*").
+export const upgradePlanFor = (code?: string): Plan | null => {
+  const m = code?.match(/^upgrade_(plus|gold|platinum)$/);
+  if (m) return m[1] as Plan;
+  if (code === 'out_of_likes') return 'plus';
+  if (code === 'out_of_superlikes' || code === 'out_of_boosts') return 'gold';
+  return null;
+};

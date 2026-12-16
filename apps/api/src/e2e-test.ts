@@ -52,9 +52,9 @@ async function main() {
   const a = await makeUser('Alice', 'woman', ['man']);
   const b = await makeUser('Bruno', 'man', ['woman']);
 
-  const dA = await call('/discover', { token: a.token });
+  const dA = await call('/discover?limit=50', { token: a.token });
   ok(dA.data.some((p: any) => p.id === b.id), 'Alice vê Bruno na descoberta');
-  const dB = await call('/discover', { token: b.token });
+  const dB = await call('/discover?limit=50', { token: b.token });
   ok(dB.data.some((p: any) => p.id === a.id), 'Bruno vê Alice na descoberta');
 
   const sockB = io(API, { auth: { token: b.token }, transports: ['websocket'] });
@@ -79,6 +79,7 @@ async function main() {
 
   const list = await call('/matches', { token: b.token });
   ok(list.data[0]?.unread === 1, 'contador de não lidas');
+  await call('/premium/dev-activate', { token: a.token, body: { plan: 'platinum' } }); // "Visto" é do Platinum
   const readEvt = new Promise<any>((r) => sockA.once('message:read', r));
   await call(`/matches/${matchId}/read`, { token: b.token, body: {} });
   ok((await readEvt).matchId === matchId, 'confirmação de leitura em tempo real');
@@ -90,8 +91,8 @@ async function main() {
   const forbidden = await call(`/matches/${matchId}/messages`, { token: stranger.token });
   ok(forbidden.status === 404, 'terceiros não leem o chat');
 
-  const rew = await call('/swipes/rewind', { token: a.token, body: {} });
-  ok(rew.status === 402, 'rewind exige Premium');
+  const rew = await call('/swipes/rewind', { token: stranger.token, body: {} });
+  ok(rew.status === 402, 'rewind exige Plus');
   const likes = await call('/likes', { token: stranger.token });
   ok(likes.data.locked === true, '"quem curtiu" bloqueado no grátis');
 
@@ -99,7 +100,7 @@ async function main() {
   ok(rep.status === 201, 'denúncia registrada');
   const after = await call('/matches', { token: a.token });
   ok(after.data.length === 0, 'denúncia desfaz o match');
-  const d2 = await call('/discover', { token: b.token });
+  const d2 = await call('/discover?limit=50', { token: b.token });
   ok(!d2.data.some((p: any) => p.id === a.id), 'bloqueado some da descoberta');
 
   const ref = await call('/auth/refresh', { body: { refreshToken: a.refresh } });

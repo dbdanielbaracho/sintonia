@@ -1,56 +1,114 @@
+// Assinaturas Plus / Gold / Platinum (renovação automática, como no Tinder) e compras avulsas
+// de Boost e Super Like — tudo pelo Stripe. Sem STRIPE_SECRET_KEY, as compras ficam desligadas.
 import express, { Router } from 'express';
 import Stripe from 'stripe';
 import { z } from 'zod';
 import { one, q } from '../db.js';
 import { HttpError, parse, requireAuth, type AuthedRequest } from '../lib.js';
+import { PRICES, PACKS, PLAN_LABEL, currentPlan, type Plan, type PackId } from '../plans.js';
 
-// Pagamentos via Stripe Checkout (cartão e Pix, conforme habilitado na sua conta Stripe).
-// Sem STRIPE_SECRET_KEY, a assinatura fica desligada (e em desenvolvimento existe /premium/dev-activate).
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 const APP_URL = process.env.APP_URL ?? 'http://localhost:5173';
-
-export const PLANS = [
-  { id: 'month', months: 1, priceCents: 2990, label: '1 mês' },
-  { id: 'semester', months: 6, priceCents: 11940, label: '6 meses' },
-  { id: 'year', months: 12, priceCents: 17900, label: '12 meses' },
-] as const;
-
 const r = Router();
 
-async function grantPremium(userId: string, months: number) {
-  await q(
-    `UPDATE users SET is_premium = true,
-       premium_until = GREATEST(COALESCE(premium_until, now()), now()) + ($2 || ' months')::interval
-     WHERE id = $1`,
-    [userId, String(months)],
-  );
-}
+const PLAN_FEATURES: Record<Exclude<Plan, 'free'>, string[]> = {
+  plus: ['Curtidas ilimitadas', 'Voltar atrás ilimitado', 'Passaporte: procure em qualquer cidade', 'Modo Incógnito'],
+  gold: ['Tudo do Plus', 'Veja quem curtiu você', 'Destaques do dia', '5 Super Likes por semana', '1 Boost por mês'],
+  platinum: ['Tudo do Gold', 'Curtida prioritária: seja visto antes', 'Mensagem antes do match', 'Confirmação de leitura'],
+};
 
 r.get('/plans', (_req, res) => {
-  res.json({ enabled: !!stripe, currency: 'BRL', plans: PLANS });
+  res.json({
+    enabled: !!stripe,
+    currency: 'BRL',
+    plans: (['plus', 'gold', 'platinum'] as const).map((id) => ({
+      id, label: PLAN_LABEL[id], features: PLAN_FEATURES[id],
+      options: ([1, 6, 12] as const).map((months) => ({ months, priceCents: PRICES[id][months] })),
+    })),
+    packs: Object.entries(PACKS).map(([id, p]) => ({ id, label: p.label, priceCents: p.priceCents })),
+  });
 });
+
+async function customerFor(userId: string) {
+  const u = await one('SELECT email, name, stripe_customer_id FROM users WHERE id=$1', [userId]);
+  if (u.stripe_customer_id) return u.stripe_customer_id as string;
+  const c = await stripe!.customers.create({ email: u.email ?? undefined, name: u.name ?? undefined, metadata: { userId } });
+  await q('UPDATE users SET stripe_customer_id=$2 WHERE id=$1', [userId, c.id]);
+  return c.id;
+}
 
 r.post('/checkout', requireAuth, async (req, res) => {
   if (!stripe) throw new HttpError(503, 'Pagamentos ainda não configurados');
-  const { planId } = parse(z.object({ planId: z.enum(['month', 'semester', 'year']) }), req.body);
-  const plan = PLANS.find((p) => p.id === planId)!;
+  const body = parse(z.object({ plan: z.enum(['plus', 'gold', 'platinum']), months: z.union([z.literal(1), z.literal(6), z.literal(12)]) }), req.body);
   const userId = (req as AuthedRequest).userId;
-  const u = await one('SELECT email FROM users WHERE id=$1', [userId]);
+  const me = await one('SELECT plan, plan_until, stripe_subscription_id FROM users WHERE id=$1', [userId]);
+  if (me.stripe_subscription_id && currentPlan(me) !== 'free') {
+    // Já assina: troca de plano ou cancelamento pelo portal do Stripe.
+    const portal = await stripe.billingPortal.sessions.create({ customer: await customerFor(userId), return_url: `${APP_URL}/premium` });
+    return res.json({ url: portal.url });
+  }
   const session = await stripe.checkout.sessions.create({
-    mode: 'payment',
-    customer_email: u.email,
+    mode: 'subscription',
+    customer: await customerFor(userId),
     line_items: [{
       quantity: 1,
-      price_data: { currency: 'brl', unit_amount: plan.priceCents, product_data: { name: `Sintonia Premium — ${plan.label}` } },
+      price_data: {
+        currency: 'brl',
+        unit_amount: PRICES[body.plan][body.months],
+        recurring: { interval: 'month', interval_count: body.months },
+        product_data: { name: `${PLAN_LABEL[body.plan]} — ${body.months} ${body.months === 1 ? 'mês' : 'meses'}` },
+      },
     }],
-    metadata: { userId, months: String(plan.months) },
+    subscription_data: { metadata: { userId, plan: body.plan } },
+    metadata: { userId, plan: body.plan },
     success_url: `${APP_URL}/premium?status=success`,
     cancel_url: `${APP_URL}/premium?status=cancel`,
   });
   res.json({ url: session.url });
 });
 
-// Webhook do Stripe precisa do corpo bruto — registrado antes do express.json() no index.
+r.post('/packs/checkout', requireAuth, async (req, res) => {
+  if (!stripe) throw new HttpError(503, 'Pagamentos ainda não configurados');
+  const { packId } = parse(z.object({ packId: z.enum(Object.keys(PACKS) as [PackId, ...PackId[]]) }), req.body);
+  const userId = (req as AuthedRequest).userId;
+  const pack = PACKS[packId];
+  const session = await stripe.checkout.sessions.create({
+    mode: 'payment',
+    customer: await customerFor(userId),
+    line_items: [{ quantity: 1, price_data: { currency: 'brl', unit_amount: pack.priceCents, product_data: { name: `Sintonia — ${pack.label}` } } }],
+    metadata: { userId, packId },
+    success_url: `${APP_URL}/premium?status=success`,
+    cancel_url: `${APP_URL}/premium?status=cancel`,
+  });
+  res.json({ url: session.url });
+});
+
+r.post('/portal', requireAuth, async (req, res) => {
+  if (!stripe) throw new HttpError(503, 'Pagamentos ainda não configurados');
+  const portal = await stripe.billingPortal.sessions.create({ customer: await customerFor((req as AuthedRequest).userId), return_url: `${APP_URL}/premium` });
+  res.json({ url: portal.url });
+});
+
+// ---------- Webhook ----------
+function periodEnd(sub: any): Date | null {
+  const t = sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end;
+  return t ? new Date(t * 1000) : null;
+}
+
+async function syncSubscription(sub: Stripe.Subscription) {
+  const userId = sub.metadata?.userId;
+  if (!userId) return;
+  const plan = (sub.metadata?.plan ?? 'gold') as Plan;
+  const active = ['active', 'trialing', 'past_due'].includes(sub.status);
+  const end = periodEnd(sub);
+  if (active || (sub.status === 'canceled' && end && end > new Date())) {
+    await q('UPDATE users SET plan=$2, plan_until=$3, stripe_subscription_id=$4 WHERE id=$1', [userId, plan, end, active ? sub.id : null]);
+  } else {
+    await q(`UPDATE users SET plan='free', plan_until=NULL, stripe_subscription_id=NULL,
+               passport_lat=NULL, passport_lng=NULL, passport_city=NULL, incognito=false WHERE id=$1`, [userId]);
+  }
+}
+
 export const stripeWebhook = [
   express.raw({ type: 'application/json' }),
   async (req: express.Request, res: express.Response) => {
@@ -61,21 +119,38 @@ export const stripeWebhook = [
     } catch {
       return res.status(400).send('assinatura inválida');
     }
-    if (event.type === 'checkout.session.completed') {
-      const s = event.data.object as Stripe.Checkout.Session;
-      if (s.payment_status === 'paid' && s.metadata?.userId) await grantPremium(s.metadata.userId, Number(s.metadata.months || 1));
-    }
-    if (event.type === 'checkout.session.async_payment_succeeded') {
-      const s = event.data.object as Stripe.Checkout.Session;
-      if (s.metadata?.userId) await grantPremium(s.metadata.userId, Number(s.metadata.months || 1));
+    try {
+      switch (event.type) {
+        case 'checkout.session.completed':
+        case 'checkout.session.async_payment_succeeded': {
+          const s = event.data.object as Stripe.Checkout.Session;
+          if (s.mode === 'subscription' && s.subscription) {
+            await syncSubscription(await stripe.subscriptions.retrieve(String(s.subscription)));
+          } else if (s.mode === 'payment' && s.payment_status === 'paid' && s.metadata?.packId) {
+            const pack = PACKS[s.metadata.packId as PackId];
+            if (pack) await q('UPDATE users SET boost_credits = boost_credits + $2, superlike_credits = superlike_credits + $3 WHERE id=$1', [s.metadata.userId, pack.boosts, pack.superlikes]);
+          }
+          break;
+        }
+        case 'customer.subscription.created':
+        case 'customer.subscription.updated':
+        case 'customer.subscription.deleted':
+          await syncSubscription(event.data.object as Stripe.Subscription);
+          break;
+      }
+    } catch (e) {
+      console.error('[stripe webhook]', e);
+      return res.status(500).end();
     }
     res.json({ received: true });
   },
 ];
 
+// Ambiente de desenvolvimento: ativa um plano sem pagar (para testes).
 if (process.env.NODE_ENV !== 'production') {
   r.post('/dev-activate', requireAuth, async (req, res) => {
-    await grantPremium((req as AuthedRequest).userId, 1);
+    const { plan } = parse(z.object({ plan: z.enum(['plus', 'gold', 'platinum']).default('gold') }), req.body ?? {});
+    await q(`UPDATE users SET plan=$2, plan_until=now() + interval '1 month' WHERE id=$1`, [(req as AuthedRequest).userId, plan]);
     res.json({ ok: true });
   });
 }

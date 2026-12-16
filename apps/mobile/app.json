@@ -49,11 +49,18 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Escolha fotos para o seu perfil."
+          "photosPermission": "Escolha fotos para o seu perfil.",
+          "cameraPermission": "Tire uma selfie para verificar seu perfil (selo azul)."
         }
       ],
       "expo-notifications",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "O Sintonia usa seus contatos só para esconder seu perfil das pessoas que você escolher bloquear."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

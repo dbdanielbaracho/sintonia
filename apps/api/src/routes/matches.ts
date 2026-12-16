@@ -4,6 +4,8 @@ import { one, q } from '../db.js';
 import { HttpError, parse, type AuthedRequest } from '../lib.js';
 import { photosFor, publicProfile } from '../profiles.js';
 import { emitTo, notify } from '../realtime.js';
+import { has } from '../plans.js';
+import { isAllowedGif } from '../external.js';
 
 const r = Router();
 const uid = (req: any) => (req as AuthedRequest).userId;
@@ -36,7 +38,7 @@ r.get('/', async (req, res) => {
       matchId: r.match_id,
       matchedAt: r.matched_at,
       user: publicProfile(r, photos.get(r.id)),
-      lastMessage: r.last_body ? { body: r.last_body, mine: r.last_sender === me, createdAt: r.last_at } : null,
+      lastMessage: r.last_at ? { body: r.last_body || '🎞️ GIF', mine: r.last_sender === me, createdAt: r.last_at } : null,
       unread: r.unread,
     })),
   );
@@ -53,41 +55,50 @@ r.get('/:id/messages', async (req, res) => {
   const m = await loadMatch(String(req.params.id), uid(req));
   const before = typeof req.query.before === 'string' ? req.query.before : null;
   const rows = await q(
-    `SELECT id, sender_id, body, created_at, read_at FROM messages
+    `SELECT id, sender_id, body, gif_url, created_at, read_at FROM messages
       WHERE match_id=$1 AND ($2::timestamptz IS NULL OR created_at < $2)
       ORDER BY created_at DESC LIMIT 50`,
     [m.id, before],
   );
   const other = await one('SELECT * FROM users WHERE id=$1', [m.otherId]);
+  const me = await one('SELECT plan, plan_until FROM users WHERE id=$1', [uid(req)]);
+  // Confirmação de leitura ("Visto") é do Platinum, como no Tinder.
+  const receipts = has(me, 'readReceipts');
   res.json({
     matchId: m.id,
     user: publicProfile(other, (await photosFor([other.id])).get(other.id)),
-    messages: rows.reverse().map(serializeMsg),
+    readReceipts: receipts,
+    messages: rows.reverse().map((x) => serializeMsg(x, receipts || x.sender_id !== uid(req))),
   });
 });
 
-export function serializeMsg(m: any) {
-  return { id: m.id, matchId: m.match_id, senderId: m.sender_id, body: m.body, createdAt: m.created_at, readAt: m.read_at };
+export function serializeMsg(m: any, showRead = true) {
+  return { id: m.id, matchId: m.match_id, senderId: m.sender_id, body: m.body, gifUrl: m.gif_url ?? null, createdAt: m.created_at, readAt: showRead ? m.read_at : null };
 }
 
-export async function sendMessage(matchId: string, senderId: string, rawBody: unknown) {
-  const { body } = parse(z.object({ body: z.string().trim().min(1).max(2000) }), { body: rawBody });
+export async function sendMessage(matchId: string, senderId: string, rawBody: unknown, rawGif?: unknown) {
+  const { body, gifUrl } = parse(
+    z.object({ body: z.string().trim().max(2000).default(''), gifUrl: z.string().url().max(500).optional() })
+      .refine((v) => v.body.length > 0 || v.gifUrl, 'mensagem vazia'),
+    { body: rawBody ?? '', gifUrl: rawGif || undefined },
+  );
+  if (gifUrl && !isAllowedGif(gifUrl)) throw new HttpError(400, 'GIF inválido');
   const m = await loadMatch(matchId, senderId);
   const msg = await one(
-    'INSERT INTO messages(match_id, sender_id, body) VALUES ($1,$2,$3) RETURNING *',
-    [m.id, senderId, body],
+    'INSERT INTO messages(match_id, sender_id, body, gif_url) VALUES ($1,$2,$3,$4) RETURNING *',
+    [m.id, senderId, body, gifUrl ?? null],
   );
   await q('UPDATE matches SET last_message_at = now() WHERE id=$1', [m.id]);
   const out = serializeMsg(msg);
   emitTo(m.otherId, 'message:new', out);
   emitTo(senderId, 'message:new', out);
   const sender = await one('SELECT name FROM users WHERE id=$1', [senderId]);
-  notify(m.otherId, sender.name, body.slice(0, 120), { matchId: m.id });
+  notify(m.otherId, sender.name, body ? body.slice(0, 120) : 'Enviou um GIF', { matchId: m.id });
   return out;
 }
 
 r.post('/:id/messages', async (req, res) => {
-  res.status(201).json(await sendMessage(String(req.params.id), uid(req), req.body?.body));
+  res.status(201).json(await sendMessage(String(req.params.id), uid(req), req.body?.body, req.body?.gifUrl));
 });
 
 export async function markRead(matchId: string, userId: string) {
@@ -96,7 +107,8 @@ export async function markRead(matchId: string, userId: string) {
     `UPDATE messages SET read_at = now() WHERE match_id=$1 AND sender_id<>$2 AND read_at IS NULL RETURNING id`,
     [m.id, userId],
   );
-  if (rows.length) emitTo(m.otherId, 'message:read', { matchId: m.id, at: new Date().toISOString() });
+  const sender = await one('SELECT plan, plan_until FROM users WHERE id=$1', [m.otherId]);
+  if (rows.length && has(sender, 'readReceipts')) emitTo(m.otherId, 'message:read', { matchId: m.id, at: new Date().toISOString() });
   return rows.length;
 }
 

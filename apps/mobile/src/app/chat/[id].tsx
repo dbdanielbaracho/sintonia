@@ -7,7 +7,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { api, media, type Message, type Profile } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { Chip, ProfileModal, ReportModal, confirmAsync } from '@/components/ui';
+import { Chip, ProfileModal, ReportModal, VerifiedBadge, confirmAsync } from '@/components/ui';
+import { useCatalog } from '@/components/ProfileExtras';
 import { C, GRAD, s } from '@/lib/theme';
 
 const ICEBREAKERS = ['Qual foi a melhor viagem da sua vida?', 'Pizza de domingo ou churrasco?', 'Que música você tá ouvindo sem parar?'];
@@ -22,6 +23,11 @@ export default function Chat() {
   const [menu, setMenu] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [report, setReport] = useState(false);
+  const [receipts, setReceipts] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
+  const [gifQ, setGifQ] = useState('');
+  const [gifs, setGifs] = useState<{ id: string; url: string; preview: string }[]>([]);
+  const catalog = useCatalog();
   const list = useRef<FlatList>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -29,6 +35,7 @@ export default function Chat() {
     api(`/matches/${matchId}/messages`).then((d) => {
       setUser(d.user);
       setMsgs(d.messages);
+      setReceipts(!!d.readReceipts);
       api(`/matches/${matchId}/read`, { body: {} }).then(refreshUnread).catch(() => {});
     }).catch(() => router.back());
   }, [matchId, refreshUnread]);
@@ -47,14 +54,20 @@ export default function Chat() {
     return () => { socket.off('message:new', onMsg); socket.off('message:read', onRead); socket.off('typing', onTyping); socket.off('match:removed', onRemoved); };
   }, [socket, matchId, me?.id, refreshUnread]);
 
-  const send = (preset?: string) => {
-    const body = (preset ?? text).trim();
-    if (!body) return;
-    setText('');
+  useEffect(() => {
+    if (!gifOpen) return;
+    const t = setTimeout(() => api(`/gifs?q=${encodeURIComponent(gifQ)}`).then(setGifs).catch(() => {}), 300);
+    return () => clearTimeout(t);
+  }, [gifOpen, gifQ]);
+
+  const send = (preset?: string, gifUrl?: string) => {
+    const body = gifUrl ? '' : (preset ?? text).trim();
+    if (!body && !gifUrl) return;
+    if (!gifUrl) setText('');
     socket?.emit('typing', { matchId, typing: false });
     if (socket?.connected)
-      socket.emit('message:send', { matchId, body }, (r: any) => r.ok && setMsgs((l) => (l.some((x) => x.id === r.message.id) ? l : [...l, r.message])));
-    else api<Message>(`/matches/${matchId}/messages`, { body: { body } }).then((m) => setMsgs((l) => [...l, m]));
+      socket.emit('message:send', { matchId, body, gifUrl }, (r: any) => r.ok && setMsgs((l) => (l.some((x) => x.id === r.message.id) ? l : [...l, r.message])));
+    else api<Message>(`/matches/${matchId}/messages`, { body: { body, gifUrl } }).then((m) => setMsgs((l) => [...l, m]));
   };
 
   const onType = (v: string) => {
@@ -80,7 +93,7 @@ export default function Chat() {
         <Pressable onPress={() => router.back()} hitSlop={10}><Ionicons name="chevron-back" size={28} color={C.muted} /></Pressable>
         <Pressable onPress={() => setSheet(true)} style={[s.row, { flex: 1 }]}>
           <Image source={{ uri: media(user.photos[0]?.url) }} style={{ width: 40, height: 40, borderRadius: 20 }} />
-          <Text style={{ fontWeight: '700', fontSize: 17 }}>{user.name}</Text>
+          <Text style={{ fontWeight: '700', fontSize: 17 }}>{user.name}</Text>{user.verified && <VerifiedBadge size={16} />}
         </Pressable>
         <Pressable onPress={() => setMenu(!menu)} hitSlop={10}><Ionicons name="ellipsis-horizontal" size={24} color={C.muted} /></Pressable>
       </View>
@@ -108,13 +121,19 @@ export default function Chat() {
           renderItem={({ item: m }) => {
             const mine = m.senderId === me?.id;
             const time = new Date(m.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            if (m.gifUrl) return (
+              <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start' }}>
+                <Image source={{ uri: m.gifUrl }} style={{ width: 200, height: 160, borderRadius: 14 }} contentFit="cover" autoplay />
+                {mine && receipts && m.id === lastMine?.id && m.readAt && <Text style={[s.muted, { fontSize: 11, textAlign: 'right' }]}>Visto</Text>}
+              </View>
+            );
             return mine ? (
               <View style={{ alignSelf: 'flex-end', maxWidth: '78%' }}>
                 <LinearGradient colors={GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingHorizontal: 13, paddingVertical: 9, borderRadius: 18, borderBottomRightRadius: 4 }}>
                   <Text style={{ color: '#fff', fontSize: 16 }}>{m.body}</Text>
                   <Text style={{ color: '#fff', opacity: 0.7, fontSize: 10, textAlign: 'right' }}>{time}</Text>
                 </LinearGradient>
-                {m.id === lastMine?.id && m.readAt && msgs[msgs.length - 1]?.id === m.id && <Text style={[s.muted, { fontSize: 11, textAlign: 'right' }]}>Visto</Text>}
+                {receipts && m.id === lastMine?.id && m.readAt && msgs[msgs.length - 1]?.id === m.id && <Text style={[s.muted, { fontSize: 11, textAlign: 'right' }]}>Visto</Text>}
               </View>
             ) : (
               <View style={{ alignSelf: 'flex-start', maxWidth: '78%', backgroundColor: C.soft, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 18, borderBottomLeftRadius: 4 }}>
@@ -125,7 +144,22 @@ export default function Chat() {
           }}
           ListFooterComponent={typing ? <Text style={[s.muted, { marginTop: 4 }]}>{user.name} está digitando…</Text> : undefined}
         />
-        <View style={{ flexDirection: 'row', gap: 8, padding: 10, borderTopWidth: 1, borderColor: C.line }}>
+        {gifOpen && (
+          <View style={{ borderTopWidth: 1, borderColor: C.line, padding: 8 }}>
+            <View style={s.row}>
+              <TextInput style={[s.input, { flex: 1, paddingVertical: 8 }]} placeholder="Buscar GIFs" placeholderTextColor={C.muted} value={gifQ} onChangeText={setGifQ} autoFocus />
+              <Text style={s.link} onPress={() => setGifOpen(false)}>Fechar</Text>
+            </View>
+            <FlatList horizontal data={gifs} keyExtractor={(g) => g.id} style={{ marginTop: 6 }} contentContainerStyle={{ gap: 4 }}
+              renderItem={({ item: g }) => (
+                <Pressable onPress={() => { setGifOpen(false); send(undefined, g.url); }}>
+                  <Image source={{ uri: g.preview }} style={{ width: 110, height: 90, borderRadius: 6 }} contentFit="cover" autoplay />
+                </Pressable>
+              )} />
+          </View>
+        )}
+        <View style={{ flexDirection: 'row', gap: 8, padding: 10, borderTopWidth: 1, borderColor: C.line, alignItems: 'center' }}>
+          {catalog?.features.gifs && <Pressable onPress={() => setGifOpen(!gifOpen)} style={{ borderWidth: 1.5, borderColor: C.line, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 3 }}><Text style={{ fontWeight: '800', fontSize: 12, color: C.muted }}>GIF</Text></Pressable>}
           <TextInput style={[s.input, { flex: 1, borderRadius: 99 }]} placeholder="Escreva uma mensagem" placeholderTextColor={C.muted} maxLength={2000} value={text} onChangeText={onType} onSubmitEditing={() => send()} returnKeyType="send" />
           <Pressable onPress={() => send()} disabled={!text.trim()} style={{ opacity: text.trim() ? 1 : 0.4 }}>
             <LinearGradient colors={GRAD} style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }}>

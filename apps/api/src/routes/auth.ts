@@ -56,10 +56,10 @@ r.post('/phone/verify', authLimiter, async (req, res) => {
   if (!(await checkSmsCode(phone, code))) throw new HttpError(400, 'Código incorreto ou expirado');
   const existing = await one<{ id: string }>('SELECT id FROM users WHERE phone=$1', [phone]);
   if (existing) {
-    await q('UPDATE users SET phone_verified_at = COALESCE(phone_verified_at, now()) WHERE id=$1', [existing.id]);
+    await q(`UPDATE users SET phone_verified_at = COALESCE(phone_verified_at, now()), phone_hash = encode(digest(phone, 'sha256'), 'hex') WHERE id=$1`, [existing.id]);
     return session(existing.id, res);
   }
-  const u = await one<{ id: string }>('INSERT INTO users(phone, phone_verified_at) VALUES ($1, now()) RETURNING id', [phone]);
+  const u = await one<{ id: string }>(`INSERT INTO users(phone, phone_verified_at, phone_hash) VALUES ($1, now(), encode(digest($1, 'sha256'), 'hex')) RETURNING id`, [phone]);
   await session(u!.id, res, true);
 });
 

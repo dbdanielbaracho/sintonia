@@ -13,6 +13,9 @@ import ProfilePage from './pages/Profile';
 import Premium from './pages/Premium';
 import Admin from './pages/Admin';
 import MatchModal from './components/MatchModal';
+import PaywallModal from './components/Paywall';
+import VideoCall from './components/VideoCall';
+import { PLAN_NAME } from './api';
 import { Icon } from './components/Icon';
 import './styles.css';
 
@@ -30,8 +33,8 @@ function Shell() {
   return (
     <div className="app">
       <header className="topbar">
-        <span className="brand">sintonia</span>
-        {!me.isPremium && <NavLink to="/premium" className="premium-pill">Premium ✦</NavLink>}
+        <span className="brand">sintonia{me.plan !== 'free' && <sup className={`plan-tag plan-${me.plan}`}>{PLAN_NAME[me.plan]}</sup>}</span>
+        {me.plan === 'free' && <NavLink to="/premium?plan=gold" className="premium-pill">Gold ✦</NavLink>}
       </header>
       <main className={inChat ? 'main main-chat' : 'main'}>
         <Routes>
@@ -54,6 +57,8 @@ function Shell() {
         </nav>
       )}
       <MatchModal />
+      <PaywallModal />
+      <VideoCall />
     </div>
   );
 }
