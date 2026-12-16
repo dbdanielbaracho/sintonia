@@ -122,14 +122,19 @@ export async function verifyFacebook(input: { accessToken?: string; idToken?: st
       return { provider: 'facebook', sub: String(payload.sub), email: payload.email ? String(payload.email).toLowerCase() : null, name: (payload.given_name as string) ?? (payload.name as string) ?? null };
     }
     const token = input.accessToken!;
-    const appToken = `${appId}|${process.env.FACEBOOK_APP_SECRET}`;
+    const secret = (process.env.FACEBOOK_APP_SECRET ?? '').trim();
+    const appToken = `${appId}|${secret}`;
     const dbg: any = await (await fetch(`${GRAPH}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(appToken)}`)).json();
-    if (!dbg.data?.is_valid || String(dbg.data.app_id) !== appId) throw new Error('token');
-    const proof = crypto.createHmac('sha256', process.env.FACEBOOK_APP_SECRET!).update(token).digest('hex');
+    if (dbg.error) throw new Error(`debug_token: ${dbg.error.message} (código ${dbg.error.code})`);
+    if (!dbg.data?.is_valid) throw new Error(`token inválido: ${dbg.data?.error?.message ?? 'sem detalhe'}`);
+    if (String(dbg.data.app_id) !== appId) throw new Error(`token de outro app (${dbg.data.app_id})`);
+    const proof = crypto.createHmac('sha256', secret).update(token).digest('hex');
     const me: any = await (await fetch(`${GRAPH}/me?fields=id,first_name,email&access_token=${encodeURIComponent(token)}&appsecret_proof=${proof}`)).json();
-    if (!me.id || String(me.id) !== String(dbg.data.user_id)) throw new Error('me');
+    if (me.error) throw new Error(`/me: ${me.error.message} (código ${me.error.code})`);
+    if (!me.id || String(me.id) !== String(dbg.data.user_id)) throw new Error('usuário do token não confere');
     return { provider: 'facebook', sub: String(me.id), email: me.email ? String(me.email).toLowerCase() : null, name: me.first_name ?? null };
-  } catch {
+  } catch (e) {
+    console.warn('[facebook] login recusado:', (e as Error).message);
     throw new HttpError(401, 'Login com Facebook inválido');
   }
 }
