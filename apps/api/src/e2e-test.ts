@@ -27,22 +27,27 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 async function makeUser(tag: string, gender: string, showMe: string[]) {
   const email = `e2e-${tag}-${Date.now()}@test.dev`;
-  const reg = await call('/auth/register', { body: { email, password: 'senha-forte-1', name: tag, birthdate: '1995-05-10', gender, acceptTerms: true } });
-  ok(reg.status === 201, `cadastro ${tag}`);
+  const reg = await call('/auth/register', { body: { email, password: 'senha-forte-1' } });
+  ok(reg.status === 201 && reg.data.user.missingSteps.includes('rules'), `cadastro ${tag}`);
   const token = reg.data.accessToken;
-  const form = new FormData();
-  form.append('photo', new Blob([PNG], { type: 'image/png' }), 'a.png');
-  const up = await call('/me/photos', { token, form });
-  ok(up.status === 201 && up.data.photos.length === 1, `upload de foto ${tag}`);
-  await call('/me', { method: 'PATCH', token, body: { showMe, bio: 'oi', maxDistanceKm: 100 } });
+  const p1 = await call('/me', { method: 'PATCH', token, body: { acceptRules: true, name: tag, birthdate: '1995-05-10', gender, showMe, relationshipGoal: 'long_term', bio: 'oi', maxDistanceKm: 100 } });
+  ok(p1.status === 200 && p1.data.missingSteps.join() === 'photos,location', `passos de perfil ${tag}`);
+  for (const _ of [1, 2]) {
+    const form = new FormData();
+    form.append('photo', new Blob([PNG], { type: 'image/png' }), 'a.png');
+    await call('/me/photos', { token, form });
+  }
   const loc = await call('/me/location', { method: 'PUT', token, body: { lat: -23.56, lng: -46.65 } });
-  ok(loc.data.onboarded === true, `onboarding completo ${tag}`);
+  ok(loc.data.onboarded === true && loc.data.photos.length === 2, `onboarding completo ${tag}`);
   return { token, id: reg.data.user.id as string, refresh: reg.data.refreshToken as string, email };
 }
 
 async function main() {
-  const minor = await call('/auth/register', { body: { email: `kid${Date.now()}@t.dev`, password: '12345678', name: 'x', birthdate: '2012-01-01', gender: 'man', acceptTerms: true } });
+  const kid = await call('/auth/register', { body: { email: `kid${Date.now()}@t.dev`, password: '12345678' } });
+  const minor = await call('/me', { method: 'PATCH', token: kid.data.accessToken, body: { birthdate: '2012-01-01' } });
   ok(minor.status === 403, 'bloqueia menores de 18');
+  const kidAgain = await call('/auth/login', { body: { email: kid.data.user.email, password: '12345678' } });
+  ok(kidAgain.status === 403, 'conta de menor fica bloqueada');
 
   const a = await makeUser('Alice', 'woman', ['man']);
   const b = await makeUser('Bruno', 'man', ['woman']);
@@ -102,12 +107,10 @@ async function main() {
   const reuse = await call('/auth/refresh', { body: { refreshToken: a.refresh } });
   ok(reuse.status === 401, 'refresh antigo é invalidado');
 
-  const noTerms = await call('/auth/register', { body: { email: `nt${Date.now()}@t.dev`, password: '12345678', name: 'x', birthdate: '1990-01-01', gender: 'man' } });
-  ok(noTerms.status === 400, 'exige aceite dos Termos');
   const cfg = await call('/auth/config');
-  ok('google' in cfg.data && 'apple' in cfg.data, 'config de login social');
-  const badSocial = await call('/auth/social/complete', { body: { signupToken: 'x', name: 'a', birthdate: '1990-01-01', gender: 'man', acceptTerms: true } });
-  ok(badSocial.status === 401, 'cadastro social com token falso é recusado');
+  ok('phone' in cfg.data && 'google' in cfg.data && 'facebook' in cfg.data, 'config dos métodos de entrada');
+  const bday = await call('/me', { method: 'PATCH', token: a.token, body: { birthdate: '1990-01-01' } });
+  ok(bday.status === 400, 'aniversário não pode ser trocado');
   const badReset = await call('/auth/reset-password', { body: { token: 'x'.repeat(30), password: 'novasenha123' } });
   ok(badReset.status === 400, 'link de redefinição inválido é recusado');
 

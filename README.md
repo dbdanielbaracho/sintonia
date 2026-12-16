@@ -13,7 +13,8 @@ apps/
 
 | Área | O que tem |
 |---|---|
-| Conta | Cadastro com bloqueio de menores de 18, login, sessão com refresh token rotativo, sair, excluir conta |
+| Cadastro (igual ao Tinder) | Entrar com celular (código por SMS), Google, Apple, Facebook ou e-mail. Depois, passo a passo: confirmar celular → regras da casa → primeiro nome → aniversário (menor de 18 é bloqueado, não pode mudar depois) → gênero → quem quer ver → o que procura → distância → interesses → mínimo de 2 fotos → localização |
+| Conta | Sessão com refresh token rotativo, recuperar senha, sair, excluir conta |
 | Perfil | Até 6 fotos (reordenar, principal), bio, profissão, escola, cidade, interesses, gênero |
 | Descoberta | Pilha de cartas com arrastar (curtir / não / Super Like para cima), filtros de distância, idade e gênero nos dois sentidos, distância aproximada |
 | Match | Match quando os dois curtem, tela "Deu match!", lista de novos matches |
@@ -57,6 +58,7 @@ Site e API no ar: **https://sintonia.predibeacon.com** (subdomínio de teste; ta
 
 | Recurso | Onde criar | Variáveis |
 |---|---|---|
+| Login por celular (SMS), igual ao Tinder | twilio.com → Verify → Create Service (ative Fraud Guard e libere só os países que você atende) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` — com isso ligado, **toda conta passa a confirmar um celular**, como no Tinder |
 | E-mail (recuperar senha) | resend.com → API Keys, e verifique seu domínio | `RESEND_API_KEY`, `EMAIL_FROM` (ex.: `Sintonia <no-reply@seudominio.com>`) |
 | Login com Google | console.cloud.google.com → APIs e serviços → Credenciais → ID do cliente OAuth: um do tipo **Web** (origem: o domínio do site), um **iOS** (bundle `app.sintonia.mobile`) e um **Android** (pacote `app.sintonia.mobile` + SHA-1 do EAS) | `GOOGLE_CLIENT_IDS` = IDs Web e iOS separados por vírgula (o Web primeiro) |
 | Login com Apple | developer.apple.com (conta de US$ 99/ano) → Identifiers → ative "Sign in with Apple" no app `app.sintonia.mobile` | `APPLE_CLIENT_IDS=app.sintonia.mobile` |

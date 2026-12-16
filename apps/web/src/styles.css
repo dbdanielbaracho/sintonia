@@ -241,3 +241,34 @@ a { color: inherit; text-decoration: none; }
 .admin-photo { display: flex; flex-direction: column; align-items: center; }
 .admin-photo .link { padding: 2px; font-size: 11px; }
 .btn-facebook { background: #1877f2; color: #fff; }
+
+/* Cadastro estilo Tinder */
+.btn-white { background: #fff; color: var(--fg); }
+.legal-note { display: block; font-size: 12px; opacity: .9; margin: 18px 0 6px; line-height: 1.5; }
+.legal-note a { text-decoration: underline; }
+.auth .legal-note { color: var(--muted); }
+.muted-light { display: block; margin-top: 16px; opacity: .85; font-size: 12px; }
+.ddi { width: 120px; padding: 12px 8px; border: 1.5px solid var(--line); border-radius: 12px; font: inherit; background: #fff; }
+.otp { font-size: 28px; letter-spacing: 12px; text-align: center; }
+.link.inline { display: inline; padding: 0; margin: 0; }
+.progress { height: 4px; background: var(--line); border-radius: 2px; margin-bottom: 18px; overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--grad); transition: width .3s; }
+.onboarding h2 { font-size: 28px; margin-top: 10px; }
+.big-emoji { font-size: 56px; margin-top: 10px; }
+.big-input { font-size: 22px; border: 0; border-bottom: 2px solid var(--line); border-radius: 0; padding: 10px 0; margin: 14px 0 6px; }
+.big-input:focus { border-color: var(--g2); }
+.birth { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 10px; margin: 14px 0 6px; }
+.birth input { font-size: 22px; text-align: center; }
+.options { display: flex; flex-direction: column; gap: 10px; margin: 16px 0; }
+.option { padding: 15px; border: 2px solid var(--line); border-radius: 99px; font-weight: 700; font-size: 16px; }
+.option.on { border-color: var(--g2); color: var(--g2); }
+.goal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
+.goal { border-radius: 14px; background: var(--soft); padding: 14px 8px; font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; border: 2px solid transparent; }
+.goal span { font-size: 28px; }
+.goal.on { border-color: var(--g2); background: #fdeefa; }
+.rules { list-style: none; padding: 0; margin: 18px 0; display: flex; flex-direction: column; gap: 16px; }
+.rules li { display: flex; flex-direction: column; gap: 3px; }
+.rules b { font-size: 17px; }
+.rules span { color: var(--muted); }
+.range-label { display: flex; flex-direction: column; gap: 10px; margin: 20px 0; font-weight: 600; }
+.goal-tag { display: inline-flex; gap: 6px; align-items: center; background: rgba(255,255,255,.2); color: #fff; font-size: 13px; padding: 4px 10px; border-radius: 99px; }

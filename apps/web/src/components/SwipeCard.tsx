@@ -1,6 +1,6 @@
 import { forwardRef, useImperativeHandle, useState } from 'react';
 import { motion, useMotionValue, useTransform, animate } from 'motion/react';
-import { media, type Profile } from '../api';
+import { media, goalLabel, type Profile } from '../api';
 import { Icon } from './Icon';
 
 export type SwipeAction = 'like' | 'pass' | 'superlike';
@@ -60,6 +60,7 @@ const SwipeCard = forwardRef<SwipeCardHandle, Props>(({ profile, top, onSwipe, o
             <button className="info-btn" aria-label="Ver perfil" onClick={onInfo}><Icon name="info" /></button>
           </div>
           {profile.recentlyActive && <p className="active-dot">Ativo recentemente</p>}
+          {photo === 0 && goalLabel(profile.relationshipGoal) && <span className="goal-tag">{goalLabel(profile.relationshipGoal)!.emoji} {goalLabel(profile.relationshipGoal)!.label}</span>}
           {photo === 0 && profile.job && <p><Icon name="briefcase" size={16} /> {profile.job}</p>}
           {profile.distanceKm != null && <p><Icon name="pin" size={16} /> a {profile.distanceKm} km</p>}
           {photo > 0 && profile.bio && <p className="card-bio">{profile.bio}</p>}

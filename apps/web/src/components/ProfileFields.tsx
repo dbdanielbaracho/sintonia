@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { GENDER_LABEL, type Gender, type Me } from '../api';
+import { GENDER_LABEL, GOALS, type Gender, type Me } from '../api';
 
 export const INTEREST_OPTIONS = ['Música ao vivo', 'Viagens', 'Café', 'Trilhas', 'Cinema', 'Cozinhar', 'Yoga', 'Futebol', 'Games', 'Vinho', 'Praia', 'Pets', 'Livros', 'Dança', 'Fotografia', 'Arte', 'Academia', 'Séries', 'Balada', 'Karaokê'];
 
-export type Draft = Pick<Me, 'name' | 'bio' | 'job' | 'school' | 'city' | 'interests' | 'showMe' | 'gender'>;
+export type Draft = Pick<Me, 'name' | 'bio' | 'job' | 'school' | 'city' | 'interests' | 'showMe' | 'gender' | 'relationshipGoal'>;
 export const draftFrom = (me: Me): Draft => ({
-  name: me.name, bio: me.bio, job: me.job, school: me.school, city: me.city, interests: me.interests, showMe: me.showMe, gender: me.gender,
+  name: me.name, bio: me.bio, job: me.job, school: me.school, city: me.city, interests: me.interests, showMe: me.showMe, gender: me.gender, relationshipGoal: me.relationshipGoal,
 });
 
 export function ProfileFields({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => void }) {
@@ -15,7 +15,6 @@ export function ProfileFields({ draft, onChange }: { draft: Draft; onChange: (d:
 
   return (
     <div className="form">
-      <label>Nome<input maxLength={40} value={draft.name} onChange={set('name')} /></label>
       <label>Sobre mim <small>{draft.bio.length}/500</small>
         <textarea maxLength={500} rows={4} placeholder="Conte algo que puxe assunto…" value={draft.bio} onChange={set('bio')} />
       </label>
@@ -27,6 +26,14 @@ export function ProfileFields({ draft, onChange }: { draft: Draft; onChange: (d:
         <div className="chips">
           {(Object.keys(GENDER_LABEL) as Gender[]).map((g) => (
             <button type="button" key={g} className={draft.gender === g ? 'chip on' : 'chip'} onClick={() => onChange({ ...draft, gender: g })}>{GENDER_LABEL[g]}</button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span>O que você procura</span>
+        <div className="chips">
+          {GOALS.map((g) => (
+            <button type="button" key={g.id} className={draft.relationshipGoal === g.id ? 'chip on' : 'chip'} onClick={() => onChange({ ...draft, relationshipGoal: g.id })}>{g.emoji} {g.label}</button>
           ))}
         </div>
       </div>

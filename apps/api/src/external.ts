@@ -13,7 +13,43 @@ export const config = {
   moderation: !!(process.env.SIGHTENGINE_USER && process.env.SIGHTENGINE_SECRET),
   facebookAppId: process.env.FACEBOOK_APP_ID ?? '',
   facebook: !!(process.env.FACEBOOK_APP_ID && process.env.FACEBOOK_APP_SECRET),
+  sms: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_VERIFY_SERVICE_SID),
 };
+
+// ---------- SMS (Twilio Verify) ----------
+// Igual ao Tinder: com SMS configurado, toda conta precisa confirmar um celular.
+const twilioAuth = () => 'Basic ' + Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
+const verifyUrl = (path: string) => `https://verify.twilio.com/v2/Services/${process.env.TWILIO_VERIFY_SERVICE_SID}/${path}`;
+export const PHONE_RE = /^\+[1-9]\d{7,14}$/;
+
+export async function sendSmsCode(phone: string) {
+  if (!config.sms) throw new HttpError(503, 'Login por celular ainda não configurado');
+  const res = await fetch(verifyUrl('Verifications'), {
+    method: 'POST',
+    headers: { Authorization: twilioAuth(), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ To: phone, Channel: 'sms', Locale: 'pt-BR' }),
+  });
+  if (!res.ok) {
+    const d: any = await res.json().catch(() => ({}));
+    if (d.code === 60203) throw new HttpError(429, 'Muitas tentativas. Aguarde alguns minutos e peça um novo código.');
+    if (d.code === 60200 || d.code === 60410) throw new HttpError(400, 'Número de celular inválido ou não atendido');
+    console.error('[sms] falhou', res.status, d);
+    throw new HttpError(502, 'Não foi possível enviar o SMS agora');
+  }
+}
+
+export async function checkSmsCode(phone: string, code: string): Promise<boolean> {
+  if (!config.sms) throw new HttpError(503, 'Login por celular ainda não configurado');
+  const res = await fetch(verifyUrl('VerificationCheck'), {
+    method: 'POST',
+    headers: { Authorization: twilioAuth(), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ To: phone, Code: code }),
+  });
+  if (res.status === 404) return false; // código expirado ou já usado
+  const d: any = await res.json().catch(() => ({}));
+  if (d.code === 60202) throw new HttpError(429, 'Muitas tentativas erradas. Peça um novo código.');
+  return d.status === 'approved';
+}
 
 // ---------- E-mail ----------
 export async function sendEmail(to: string, subject: string, html: string) {

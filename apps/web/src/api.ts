@@ -4,18 +4,31 @@ export type Gender = 'man' | 'woman' | 'nonbinary';
 export interface Photo { id: string; url: string }
 export interface Profile {
   id: string; name: string; age: number; gender: Gender; bio: string; job: string; school: string; city: string;
-  interests: string[]; photos: Photo[]; distanceKm: number | null; recentlyActive: boolean; superlikedYou?: boolean;
+  interests: string[]; relationshipGoal: Goal | null; photos: Photo[]; distanceKm: number | null; recentlyActive: boolean; superlikedYou?: boolean;
 }
 export interface Me extends Profile {
   email: string; birthdate: string; showMe: Gender[]; minAge: number; maxAge: number; maxDistanceKm: number;
   discoverable: boolean; onboarded: boolean; hasLocation: boolean; isPremium: boolean; premiumUntil: string | null;
   boostUntil: string | null; isAdmin: boolean; hasPassword: boolean; loginMethods: string[];
+  phone: string | null; phoneVerified: boolean; termsAccepted: boolean; missingSteps: string[]; minPhotos: number;
 }
 export interface MatchItem {
   matchId: string; matchedAt: string; user: Profile; unread: number;
   lastMessage: { body: string; mine: boolean; createdAt: string } | null;
 }
 export interface Message { id: string; matchId: string; senderId: string; body: string; createdAt: string; readAt: string | null }
+
+export type Goal = 'long_term' | 'long_open_short' | 'short_open_long' | 'short_term' | 'friends' | 'figuring_out';
+// Mesmas opções do "O que você procura?" do Tinder
+export const GOALS: { id: Goal; emoji: string; label: string }[] = [
+  { id: 'long_term', emoji: '💘', label: 'Relacionamento sério' },
+  { id: 'long_open_short', emoji: '😍', label: 'Sério, mas aberto a algo casual' },
+  { id: 'short_open_long', emoji: '🥂', label: 'Casual, mas aberto a algo sério' },
+  { id: 'short_term', emoji: '🎉', label: 'Algo casual' },
+  { id: 'friends', emoji: '👋', label: 'Novas amizades' },
+  { id: 'figuring_out', emoji: '🤔', label: 'Ainda estou descobrindo' },
+];
+export const goalLabel = (g: Goal | null) => GOALS.find((x) => x.id === g);
 
 export const GENDER_LABEL: Record<Gender, string> = { man: 'Homem', woman: 'Mulher', nonbinary: 'Não binário' };
 

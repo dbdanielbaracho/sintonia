@@ -3,10 +3,11 @@ import multer from 'multer';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { one, q, tx } from '../db.js';
-import { HttpError, parse, type AuthedRequest } from '../lib.js';
-import { meProfile } from '../profiles.js';
+import { HttpError, parse, ageFrom, type AuthedRequest } from '../lib.js';
+import { meProfile, recomputeOnboarded, GOALS } from '../profiles.js';
 import { ALLOWED_MIME, savePhoto, deletePhoto } from '../storage.js';
-import { moderatePhoto } from '../external.js';
+import { moderatePhoto, sendSmsCode, checkSmsCode } from '../external.js';
+import { Phone } from './auth.js';
 
 const r = Router();
 const MAX_PHOTOS = 6;
@@ -38,26 +39,46 @@ const Patch = z
     maxAge: z.number().int().min(18).max(99),
     maxDistanceKm: z.number().int().min(1).max(500),
     discoverable: z.boolean(),
+    relationshipGoal: z.enum(GOALS).nullable(),
+    birthdate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'use AAAA-MM-DD'),
+    acceptRules: z.literal(true),
   })
   .partial();
 
 const COLS: Record<string, string> = {
   name: 'name', bio: 'bio', job: 'job', school: 'school', city: 'city', gender: 'gender',
   interests: 'interests', showMe: 'show_me', minAge: 'min_age', maxAge: 'max_age',
-  maxDistanceKm: 'max_distance_km', discoverable: 'discoverable',
+  maxDistanceKm: 'max_distance_km', discoverable: 'discoverable', relationshipGoal: 'relationship_goal',
 };
 
 r.patch('/', async (req, res) => {
-  const body = parse(Patch, req.body);
-  const cur = await one('SELECT min_age, max_age FROM users WHERE id=$1', [uid(req)]);
+  const { birthdate, acceptRules, ...body } = parse(Patch, req.body);
+  const cur = await one('SELECT min_age, max_age, birthdate FROM users WHERE id=$1', [uid(req)]);
   if ((body.minAge ?? cur.min_age) > (body.maxAge ?? cur.max_age))
     throw new HttpError(400, 'Idade mínima maior que a máxima');
+
+  // Aniversário: definido uma única vez (como no Tinder). Menor de 18 → conta bloqueada.
+  if (birthdate && !cur.birthdate) {
+    const age = ageFrom(birthdate);
+    if (Number.isNaN(age) || age > 110) throw new HttpError(400, 'Data de nascimento inválida');
+    if (age < 18) {
+      await q(`UPDATE users SET banned = true, ban_reason = 'underage', birthdate = $2 WHERE id=$1`, [uid(req), birthdate]);
+      await q('UPDATE refresh_tokens SET revoked = true WHERE user_id=$1', [uid(req)]);
+      throw new HttpError(403, 'O Sintonia é só para maiores de 18 anos.', 'underage');
+    }
+    await q('UPDATE users SET birthdate=$2 WHERE id=$1', [uid(req), birthdate]);
+  } else if (birthdate && String(birthdate) !== new Date(cur.birthdate).toISOString().slice(0, 10)) {
+    throw new HttpError(400, 'A data de nascimento não pode ser alterada. Fale com o suporte se estiver errada.');
+  }
+  if (acceptRules) await q('UPDATE users SET terms_accepted_at = COALESCE(terms_accepted_at, now()) WHERE id=$1', [uid(req)]);
+  if (body.showMe) await q('UPDATE users SET show_me_set = true WHERE id=$1', [uid(req)]);
+
   const entries = Object.entries(body).filter(([, v]) => v !== undefined);
   if (entries.length) {
     const sets = entries.map(([k], i) => `${COLS[k]} = $${i + 2}`).join(', ');
     await q(`UPDATE users SET ${sets} WHERE id = $1`, [uid(req), ...entries.map(([, v]) => v)]);
   }
-  await refreshOnboarded(uid(req));
+  await recomputeOnboarded(uid(req));
   res.json(await meProfile(uid(req)));
 });
 
@@ -67,7 +88,28 @@ r.put('/location', async (req, res) => {
     req.body,
   );
   await q('UPDATE users SET lat=$2, lng=$3, city=COALESCE($4, city) WHERE id=$1', [uid(req), lat, lng, city ?? null]);
-  await refreshOnboarded(uid(req));
+  await recomputeOnboarded(uid(req));
+  res.json(await meProfile(uid(req)));
+});
+
+// Confirmar celular por SMS (obrigatório quando o SMS está configurado, como no Tinder)
+r.post('/phone/start', async (req, res) => {
+  const { phone } = parse(z.object({ phone: Phone }), req.body);
+  const other = await one('SELECT 1 FROM users WHERE phone=$1 AND id<>$2', [phone, uid(req)]);
+  if (other) throw new HttpError(409, 'Este número já está em outra conta. Saia e entre com o celular.');
+  await sendSmsCode(phone);
+  res.json({ ok: true });
+});
+
+r.post('/phone/verify', async (req, res) => {
+  const { phone, code } = parse(z.object({ phone: Phone, code: z.string().trim().regex(/^\d{4,10}$/, 'código inválido') }), req.body);
+  if (!(await checkSmsCode(phone, code))) throw new HttpError(400, 'Código incorreto ou expirado');
+  try {
+    await q('UPDATE users SET phone=$2, phone_verified_at=now() WHERE id=$1', [uid(req), phone]);
+  } catch {
+    throw new HttpError(409, 'Este número já está em outra conta.');
+  }
+  await recomputeOnboarded(uid(req));
   res.json(await meProfile(uid(req)));
 });
 
@@ -85,7 +127,7 @@ r.post('/photos', upload.single('photo'), async (req, res) => {
   if (!mod.ok) throw new HttpError(422, `Essa foto não pode ser usada (${mod.reason}). Escolha outra.`, 'photo_rejected');
   const saved = await savePhoto(uid(req), req.file.buffer, req.file.mimetype);
   await q('INSERT INTO photos(user_id, url, storage_key, position) VALUES ($1,$2,$3,$4)', [uid(req), saved.url, saved.key, n]);
-  await refreshOnboarded(uid(req));
+  await recomputeOnboarded(uid(req));
   res.status(201).json(await meProfile(uid(req)));
 });
 
@@ -95,7 +137,7 @@ r.delete('/photos/:id', async (req, res) => {
   ]);
   if (!p) throw new HttpError(404, 'Foto não encontrada');
   await deletePhoto(p.storage_key);
-  await refreshOnboarded(uid(req));
+  await recomputeOnboarded(uid(req));
   res.json(await meProfile(uid(req)));
 });
 
@@ -121,13 +163,5 @@ r.delete('/', async (req, res) => {
   await Promise.all(photos.map((p) => deletePhoto(p.storage_key)));
   res.json({ ok: true });
 });
-
-async function refreshOnboarded(userId: string) {
-  await q(
-    `UPDATE users SET onboarded = (lat IS NOT NULL AND EXISTS (SELECT 1 FROM photos WHERE user_id = users.id))
-     WHERE id=$1`,
-    [userId],
-  );
-}
 
 export default r;

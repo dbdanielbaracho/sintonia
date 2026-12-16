@@ -3,7 +3,7 @@ import { Animated, Dimensions, PanResponder, Pressable, StyleSheet, Text, View }
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { media, type Profile } from '../lib/api';
+import { media, goalLabel, type Profile } from '../lib/api';
 import { C } from '../lib/theme';
 
 export type SwipeAction = 'like' | 'pass' | 'superlike';
@@ -67,6 +67,7 @@ const SwipeCard = forwardRef<SwipeCardHandle, { profile: Profile; top: boolean; 
             <Pressable onPress={onInfo} hitSlop={10}><Ionicons name="information-circle" size={30} color="#fff" /></Pressable>
           </View>
           {profile.recentlyActive && <Text style={st.line}><Text style={{ color: C.like }}>●</Text> Ativo recentemente</Text>}
+          {photo === 0 && !!goalLabel(profile.relationshipGoal) && <Text style={[st.line, { backgroundColor: 'rgba(255,255,255,.2)', alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 99, overflow: 'hidden' }]}>{goalLabel(profile.relationshipGoal)!.emoji} {goalLabel(profile.relationshipGoal)!.label}</Text>}
           {photo === 0 && !!profile.job && <Text style={st.line}>💼 {profile.job}</Text>}
           {profile.distanceKm != null && <Text style={st.line}>📍 a {profile.distanceKm} km</Text>}
           {photo > 0 && !!profile.bio && <Text style={st.line} numberOfLines={3}>{profile.bio}</Text>}

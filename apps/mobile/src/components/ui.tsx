@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { api, media, uploadPhoto, GENDER_LABEL, type Gender, type Me, type Profile } from '../lib/api';
+import { api, media, uploadPhoto, GENDER_LABEL, GOALS, goalLabel, type Gender, type Me, type Profile } from '../lib/api';
 import { useSession } from '../lib/session';
 import { C, GRAD, s } from '../lib/theme';
 
@@ -91,21 +91,22 @@ export function PhotoGrid() {
 
 // ---------- Formulário de perfil ----------
 export const INTERESTS = ['Música ao vivo', 'Viagens', 'Café', 'Trilhas', 'Cinema', 'Cozinhar', 'Yoga', 'Futebol', 'Games', 'Vinho', 'Praia', 'Pets', 'Livros', 'Dança', 'Fotografia', 'Arte', 'Academia', 'Séries'];
-export type Draft = Pick<Me, 'name' | 'bio' | 'job' | 'school' | 'city' | 'interests' | 'showMe' | 'gender'>;
-export const draftFrom = (m: Me): Draft => ({ name: m.name, bio: m.bio, job: m.job, school: m.school, city: m.city, interests: m.interests, showMe: m.showMe, gender: m.gender });
+export type Draft = Pick<Me, 'name' | 'bio' | 'job' | 'school' | 'city' | 'interests' | 'showMe' | 'gender' | 'relationshipGoal'>;
+export const draftFrom = (m: Me): Draft => ({ name: m.name, bio: m.bio, job: m.job, school: m.school, city: m.city, interests: m.interests, showMe: m.showMe, gender: m.gender, relationshipGoal: m.relationshipGoal });
 
 export function ProfileForm({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => void }) {
   const toggle = <T,>(l: T[], v: T) => (l.includes(v) ? l.filter((x) => x !== v) : [...l, v]);
   const genders = Object.keys(GENDER_LABEL) as Gender[];
   return (
     <View>
-      <Field label="Nome" value={draft.name} maxLength={40} onChangeText={(name) => onChange({ ...draft, name })} />
       <Field label={`Sobre mim (${draft.bio.length}/500)`} value={draft.bio} maxLength={500} multiline placeholder="Conte algo que puxe assunto…" onChangeText={(bio) => onChange({ ...draft, bio })} />
       <Field label="Profissão" value={draft.job} maxLength={80} onChangeText={(job) => onChange({ ...draft, job })} />
       <Field label="Escola / faculdade" value={draft.school} maxLength={80} onChangeText={(school) => onChange({ ...draft, school })} />
       <Field label="Cidade" value={draft.city} maxLength={80} onChangeText={(city) => onChange({ ...draft, city })} />
       <Text style={s.label}>Eu sou</Text>
       <View style={s.chips}>{genders.map((g) => <Chip key={g} label={GENDER_LABEL[g]} on={draft.gender === g} onPress={() => onChange({ ...draft, gender: g })} />)}</View>
+      <Text style={s.label}>O que você procura</Text>
+      <View style={s.chips}>{GOALS.map((g) => <Chip key={g.id} label={`${g.emoji} ${g.label}`} on={draft.relationshipGoal === g.id} onPress={() => onChange({ ...draft, relationshipGoal: g.id })} />)}</View>
       <Text style={s.label}>Quero conhecer</Text>
       <View style={s.chips}>{genders.map((g) => <Chip key={g} label={GENDER_LABEL[g]} on={draft.showMe.includes(g)} onPress={() => { const n = toggle(draft.showMe, g); if (n.length) onChange({ ...draft, showMe: n }); }} />)}</View>
       <Text style={s.label}>Interesses ({draft.interests.length}/10)</Text>
@@ -170,6 +171,7 @@ export function ProfileModal({ profile, onClose, onBlocked, children }: { profil
         <View style={s.pad}>
           <Text style={s.h1}>{profile.name}, {profile.age}</Text>
           <Text style={s.muted}>{GENDER_LABEL[profile.gender]}{profile.city ? ` · ${profile.city}` : ''}{profile.distanceKm != null ? ` · a ${profile.distanceKm} km` : ''}</Text>
+          {!!goalLabel(profile.relationshipGoal) && <><Text style={s.h4}>Procurando</Text><Text>{goalLabel(profile.relationshipGoal)!.emoji} {goalLabel(profile.relationshipGoal)!.label}</Text></>}
           {!!profile.job && <Text style={{ marginTop: 8 }}>💼 {profile.job}</Text>}
           {!!profile.school && <Text style={{ marginTop: 4 }}>🎓 {profile.school}</Text>}
           {!!profile.bio && <Text style={{ marginTop: 12, fontSize: 16, lineHeight: 22 }}>{profile.bio}</Text>}

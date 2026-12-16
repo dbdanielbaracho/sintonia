@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { media, GENDER_LABEL, type Profile } from '../api';
+import { media, GENDER_LABEL, goalLabel, type Profile } from '../api';
 import { Icon } from './Icon';
 import ReportDialog from './ReportDialog';
 
@@ -19,6 +19,7 @@ export default function ProfileSheet({ profile, onClose, onBlocked }: { profile:
             {profile.city && ` · ${profile.city}`}
             {profile.distanceKm != null && ` · a ${profile.distanceKm} km`}
           </p>
+          {goalLabel(profile.relationshipGoal) && <><h4>Procurando</h4><p>{goalLabel(profile.relationshipGoal)!.emoji} {goalLabel(profile.relationshipGoal)!.label}</p></>}
           {profile.job && <p><Icon name="briefcase" size={16} /> {profile.job}</p>}
           {profile.school && <p>🎓 {profile.school}</p>}
           {profile.bio && <p className="bio">{profile.bio}</p>}

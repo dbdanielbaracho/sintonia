@@ -26,14 +26,15 @@ async function main() {
     if (await one('SELECT 1 FROM users WHERE email=$1', [email])) continue;
     const year = 1988 + (i % 15);
     const u = await one<{ id: string }>(
-      `INSERT INTO users(email,password_hash,name,birthdate,gender,show_me,bio,job,city,interests,lat,lng,onboarded)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'São Paulo',$9,$10,$11,true) RETURNING id`,
+      `INSERT INTO users(email,password_hash,name,birthdate,gender,show_me,bio,job,city,interests,lat,lng,onboarded,show_me_set,terms_accepted_at,relationship_goal)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'São Paulo',$9,$10,$11,true,true,now(),$12) RETURNING id`,
       [
         email, hash, name, `${year}-0${(i % 9) + 1}-1${i % 9}`, woman ? 'woman' : 'man',
         woman ? ['man', 'woman', 'nonbinary'] : ['woman', 'man', 'nonbinary'],
         pick(BIOS, i), pick(JOBS, i),
         [pick(INTERESTS, i), pick(INTERESTS, i + 3), pick(INTERESTS, i + 7)],
         -23.55 + (Math.random() - 0.5) * 0.3, -46.63 + (Math.random() - 0.5) * 0.3,
+        ['long_term', 'short_open_long', 'figuring_out', 'friends'][i % 4],
       ],
     );
     const folder = woman ? 'women' : 'men';
