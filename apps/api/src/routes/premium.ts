@@ -4,9 +4,10 @@ import express, { Router } from 'express';
 import Stripe from 'stripe';
 import { z } from 'zod';
 import { one, q } from '../db.js';
-import { HttpError, parse, requireAuth, requireAdmin, type AuthedRequest } from '../lib.js';
+import { HttpError, parse, requireAuth, requireAdmin, verifyAccess, ageFrom, type AuthedRequest } from '../lib.js';
+import { countryFor } from '../country.js';
 import { PACKS, PLAN_LABEL, currentPlan, getPrices, setPrices, type Plan, type PackId } from '../plans.js';
-import { cfg, applyPromo, promoActive, saveConfig, ConfigSchema, DEFAULT_CONFIG, FEATURES } from '../settings.js';
+import { cfg, applyPromo, promoActive, saveConfig, ConfigSchema, DEFAULT_CONFIG, FEATURES, personalPrice } from '../settings.js';
 
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 const APP_URL = process.env.APP_URL ?? 'http://localhost:5173';
@@ -14,10 +15,21 @@ const r = Router();
 
 
 
-r.get('/plans', async (_req, res) => {
-  const PRICES = (await getPrices()).plans;
-  const packPrices = (await getPrices()).packs;
+// Idade e país de quem está comprando (preço por faixa de idade e país, como no Tinder).
+async function buyerProfile(req: express.Request, userId?: string) {
+  let id = userId;
+  if (!id) { try { const h = req.headers.authorization; if (h?.startsWith('Bearer ')) id = verifyAccess(h.slice(7)); } catch { /* visitante */ } }
+  const u = id ? await one<{ birthdate: string | null; phone: string | null }>('SELECT birthdate, phone FROM users WHERE id=$1', [id]) : null;
+  return { age: u?.birthdate ? ageFrom(u.birthdate) : null, country: countryFor(u?.phone, req.headers as any) };
+}
+
+r.get('/plans', async (req, res) => {
+  const buyer = await buyerProfile(req);
+  const base = await getPrices();
   const c = cfg();
+  const P = (cents: number) => personalPrice(cents, buyer.age, buyer.country, c);
+  const PRICES = Object.fromEntries(Object.entries(base.plans).map(([k, m]) => [k, Object.fromEntries(Object.entries(m).map(([mm, v]) => [mm, P(v)]))])) as typeof base.plans;
+  const packPrices = Object.fromEntries(Object.entries(base.packs).map(([k, v]) => [k, P(v)])) as typeof base.packs;
   res.json({
     enabled: !!stripe,
     currency: 'BRL',
@@ -60,6 +72,7 @@ r.post('/checkout', requireAuth, async (req, res) => {
   if (!stripe) throw new HttpError(503, 'Pagamentos ainda não configurados');
   const body = parse(z.object({ plan: z.enum(['plus', 'gold', 'platinum']), months: z.union([z.literal(1), z.literal(6), z.literal(12)]) }), req.body);
   const userId = (req as AuthedRequest).userId;
+  const buyer = await buyerProfile(req, userId);
   const me = await one('SELECT plan, plan_until, stripe_subscription_id FROM users WHERE id=$1', [userId]);
   if (me.stripe_subscription_id && currentPlan(me) !== 'free') {
     // Já assina: troca de plano ou cancelamento pelo portal do Stripe.
@@ -73,7 +86,7 @@ r.post('/checkout', requireAuth, async (req, res) => {
       quantity: 1,
       price_data: {
         currency: 'brl',
-        unit_amount: applyPromo((await getPrices()).plans[body.plan][body.months]),
+        unit_amount: applyPromo(personalPrice((await getPrices()).plans[body.plan][body.months], buyer.age, buyer.country)),
         recurring: { interval: 'month', interval_count: body.months },
         product_data: { name: `${PLAN_LABEL[body.plan]} — ${body.months} ${body.months === 1 ? 'mês' : 'meses'}` },
       },
@@ -90,11 +103,12 @@ r.post('/packs/checkout', requireAuth, async (req, res) => {
   if (!stripe) throw new HttpError(503, 'Pagamentos ainda não configurados');
   const { packId } = parse(z.object({ packId: z.enum(Object.keys(PACKS) as [PackId, ...PackId[]]) }), req.body);
   const userId = (req as AuthedRequest).userId;
+  const buyer = await buyerProfile(req, userId);
   const pack = PACKS[packId];
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
     customer: await customerFor(userId),
-    line_items: [{ quantity: 1, price_data: { currency: 'brl', unit_amount: (await getPrices()).packs[packId], product_data: { name: `Sintonia — ${pack.label}` } } }],
+    line_items: [{ quantity: 1, price_data: { currency: 'brl', unit_amount: personalPrice((await getPrices()).packs[packId], buyer.age, buyer.country), product_data: { name: `Sintonia — ${pack.label}` } } }],
     metadata: { userId, packId },
     success_url: `${APP_URL}/premium?status=success`,
     cancel_url: `${APP_URL}/premium?status=cancel`,

@@ -50,6 +50,12 @@ export const ConfigSchema = z.object({
     maxDistanceKm: z.number().int().min(10).max(500),
     verifyAutoApprove: z.number().int().min(70).max(100),
   }).refine((l) => l.minPhotos <= l.maxPhotos, { message: 'o mínimo de fotos não pode passar do máximo', path: ['minPhotos'] }),
+  // Preço por faixa de idade e por país (como o Tinder): percentual sobre o preço base. 100 = preço base.
+  pricing: z.object({
+    ageTiers: z.array(z.object({ minAge: z.number().int().min(18).max(99), percent: z.number().int().min(20).max(500) })).min(1).max(10),
+    countries: z.array(z.object({ code: z.string().regex(/^[A-Z]{2}$/, 'código do país com 2 letras, ex.: US'), percent: z.number().int().min(20).max(500) })).max(100),
+    defaultCountry: z.string().regex(/^[A-Z]{2}$/),
+  }),
   promo: z.object({
     percent: z.number().int().min(0).max(90),
     until: z.string().datetime({ offset: true }).nullable(),
@@ -79,6 +85,7 @@ export const DEFAULT_CONFIG: Config = {
     minPhotos: 2, maxPhotos: 9, bioMaxChars: 500, messageMaxChars: 2000,
     maxDistanceKm: 160, verifyAutoApprove: 90,
   },
+  pricing: { ageTiers: [{ minAge: 18, percent: 100 }], countries: [], defaultCountry: 'BR' },
   promo: { percent: 0, until: null, label: '' },
   planFeatures: {
     plus: ['Curtidas ilimitadas', 'Voltar atrás ilimitado', 'Passaporte: procure em qualquer cidade', 'Modo Incógnito'],
@@ -129,3 +136,14 @@ export function startConfigRefresh() {
 
 export const promoActive = (c = cfg()) => c.promo.percent > 0 && (!c.promo.until || new Date(c.promo.until) > new Date());
 export const applyPromo = (cents: number, c = cfg()) => (promoActive(c) ? Math.max(100, Math.round((cents * (100 - c.promo.percent)) / 100)) : cents);
+
+// Percentual de preço para a pessoa: faixa de idade (a maior idade mínima que ela alcança) × país.
+export function priceFactor(age: number | null, country: string | null, c = cfg()) {
+  const tiers = [...c.pricing.ageTiers].sort((a, b) => a.minAge - b.minAge);
+  const tier = age == null ? tiers[0] : [...tiers].reverse().find((t) => age >= t.minAge) ?? tiers[0];
+  const cc = (country ?? c.pricing.defaultCountry).toUpperCase();
+  const ctry = c.pricing.countries.find((x) => x.code === cc);
+  return (tier.percent / 100) * ((ctry?.percent ?? 100) / 100);
+}
+export const personalPrice = (base: number, age: number | null, country: string | null, c = cfg()) =>
+  Math.max(100, Math.round((base * priceFactor(age, country, c)) / 10) * 10);

@@ -83,6 +83,39 @@ export default function AdminConfig() {
       </table>
       <p className="muted small">A idade mínima de 18 anos é fixa: a lei não permite mudar.</p>
 
+      <h3 className="section">Preço por idade e por país</h3>
+      <p className="muted small">Como no Tinder, o preço pode mudar conforme a idade e o país da pessoa. 100% = preço de "Preços"; 150% = 50% mais caro; 80% = 20% mais barato. Vale para planos e compras avulsas.</p>
+      <table className="compare cfg">
+        <thead><tr><th>A partir de (idade)</th><th>Percentual do preço</th><th /></tr></thead>
+        <tbody>
+          {c.pricing.ageTiers.map((t: any, i: number) => (
+            <tr key={i}>
+              <td>{num(`pricing.ageTiers.${i}.minAge`, t.minAge)} anos</td>
+              <td>{num(`pricing.ageTiers.${i}.percent`, t.percent)} %</td>
+              <td>{c.pricing.ageTiers.length > 1 && <button className="link danger inline" onClick={() => set('pricing.ageTiers', c.pricing.ageTiers.filter((_: any, j: number) => j !== i))}>Remover</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button className="link inline" onClick={() => set('pricing.ageTiers', [...c.pricing.ageTiers, { minAge: 30, percent: 100 }])}>+ Adicionar faixa de idade</button>
+      <table className="compare cfg">
+        <thead><tr><th>País (código de 2 letras)</th><th>Percentual do preço</th><th /></tr></thead>
+        <tbody>
+          {c.pricing.countries.map((t: any, i: number) => (
+            <tr key={i}>
+              <td><input value={t.code} maxLength={2} style={{ width: 60, textTransform: 'uppercase' }} onChange={(e) => set(`pricing.countries.${i}.code`, e.target.value.toUpperCase())} /></td>
+              <td>{num(`pricing.countries.${i}.percent`, t.percent)} %</td>
+              <td><button className="link danger inline" onClick={() => set('pricing.countries', c.pricing.countries.filter((_: any, j: number) => j !== i))}>Remover</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button className="link inline" onClick={() => set('pricing.countries', [...c.pricing.countries, { code: 'US', percent: 100 }])}>+ Adicionar país</button>
+      <div className="cfg-grid">
+        <label>País padrão (quando não dá para saber) <input value={c.pricing.defaultCountry} maxLength={2} onChange={(e) => set('pricing.defaultCountry', e.target.value.toUpperCase())} /></label>
+      </div>
+      <p className="muted small">O país vem do DDI do celular confirmado (ex.: +1 = US, +351 = PT). Sem celular, usa o país padrão. Exemplos de código: BR, PT, US, AR, ES. A cobrança é sempre em reais; cartões de fora convertem automaticamente.</p>
+
       <h3 className="section">Promoção</h3>
       <div className="cfg-grid">
         <label>Desconto (%) {num('promo.percent', c.promo.percent)}</label>

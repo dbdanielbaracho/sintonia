@@ -33,6 +33,19 @@ async function main() {
   const plans = (await call('/premium/plans')).data;
   const plus1 = plans.plans.find((p: any) => p.id === 'plus').options[0];
   ok(plans.promo?.percent === 50 && plus1.priceCents === Math.round(plus1.fullPriceCents / 2), 'promoção de 50% aplicada nos preços');
+  // Preço por idade e país
+  const base = (await call('/premium/plans')).data.plans.find((p: any) => p.id === 'gold').options[0].fullPriceCents;
+  const c2 = structuredClone(saved.data.config);
+  c2.promo = { percent: 0, until: null, label: '' };
+  c2.pricing = { ageTiers: [{ minAge: 18, percent: 100 }, { minAge: 30, percent: 150 }], countries: [{ code: 'BR', percent: 80 }], defaultCountry: 'BR' };
+  ok((await call('/premium/admin/config', { method: 'PUT', token: admin, body: c2 })).status === 200, 'faixas de idade e país salvas');
+  await call('/me', { method: 'PATCH', token: user, body: { birthdate: '1980-05-10' } });
+  const older = (await call('/premium/plans', { token: user })).data.plans.find((p: any) => p.id === 'gold').options[0].priceCents;
+  const visitor = (await call('/premium/plans')).data.plans.find((p: any) => p.id === 'gold').options[0].priceCents;
+  ok(older === Math.round((base * 1.5 * 0.8) / 10) * 10, `46 anos no Brasil paga 150% × 80% (${base} → ${older})`);
+  ok(visitor === Math.round((base * 0.8) / 10) * 10, `visitante paga a faixa inicial × país padrão (${visitor})`);
+  const badTier = structuredClone(c2); badTier.pricing.ageTiers = [{ minAge: 16, percent: 100 }];
+  ok((await call('/premium/admin/config', { method: 'PUT', token: admin, body: badTier })).status === 400, 'faixa abaixo de 18 anos é recusada');
   await call('/premium/admin/config', { method: 'PUT', token: admin, body: data.defaults });
   ok((await call('/catalog')).data.limits.freeLikes === 50, 'restaurar padrões funciona');
   console.log(failures ? `\n${failures} falha(s) ❌` : '\nTudo certo ✅');
