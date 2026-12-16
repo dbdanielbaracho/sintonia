@@ -106,6 +106,8 @@ export default function Auth() {
   const [cfg, setCfg] = useState<AuthConfig | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [password2, setPassword2] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -136,7 +138,11 @@ export default function Auth() {
         return;
       }
       if (tab === 'login') await login(email, password);
-      else await register({ email, password });
+      else {
+        if (password.length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres');
+        if (password !== password2) throw new Error('As senhas não são iguais. Digite a mesma senha nos dois campos.');
+        await register({ email, password });
+      }
     });
   };
 
@@ -179,7 +185,14 @@ export default function Auth() {
           <form className="form" onSubmit={submitEmail}>
             <label>E-mail<input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             {mode === 'email' && (
-              <label>Senha<input required type="password" minLength={tab === 'register' ? 8 : 1} autoComplete={tab === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+              <>
+                <label>Senha<input required type={showPwd ? 'text' : 'password'} minLength={tab === 'register' ? 8 : 1} autoComplete={tab === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+                {tab === 'register' && (
+                  <label>Repita a senha<input required type={showPwd ? 'text' : 'password'} minLength={8} autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} /></label>
+                )}
+                {tab === 'register' && password2 && password !== password2 && <small className="error">As senhas não são iguais</small>}
+                <label className="switch"><input type="checkbox" checked={showPwd} onChange={(e) => setShowPwd(e.target.checked)} /> Mostrar senha</label>
+              </>
             )}
             {error && <p className="error">{error}</p>}
             {info && <p className="ok">{info}</p>}

@@ -47,6 +47,8 @@ export default function Auth() {
   const [appleOk, setAppleOk] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [password2, setPassword2] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -84,7 +86,11 @@ export default function Auth() {
       return;
     }
     if (tab === 'login') await login(email.trim(), password);
-    else await register({ email: email.trim(), password });
+    else {
+      if (password.length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres');
+      if (password !== password2) throw new Error('As senhas não são iguais. Digite a mesma senha nos dois campos.');
+      await register({ email: email.trim(), password });
+    }
   });
 
   const native = Platform.OS !== 'web';
@@ -143,7 +149,10 @@ export default function Auth() {
                 </View>
               ) : <><Text style={s.h1}>Esqueci minha senha</Text><Text style={s.muted}>Enviaremos um link para criar uma nova senha.</Text></>}
               <Field label="E-mail" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} />
-              {mode === 'email' && <Field label="Senha" secureTextEntry value={password} onChangeText={setPassword} />}
+              {mode === 'email' && <Field label="Senha" secureTextEntry={!showPwd} autoCapitalize="none" autoComplete={tab === 'login' ? 'current-password' : 'new-password'} value={password} onChangeText={setPassword} />}
+              {mode === 'email' && tab === 'register' && <Field label="Repita a senha" secureTextEntry={!showPwd} autoCapitalize="none" autoComplete="new-password" value={password2} onChangeText={setPassword2} />}
+              {mode === 'email' && tab === 'register' && !!password2 && password !== password2 && <Text style={s.error}>As senhas não são iguais</Text>}
+              {mode === 'email' && <Text style={[s.link, { textAlign: 'left', paddingHorizontal: 0 }]} onPress={() => setShowPwd(!showPwd)}>{showPwd ? 'Esconder senha' : 'Mostrar senha'}</Text>}
               {!!error && <Text style={s.error}>{error}</Text>}
               {!!info && <Text style={{ color: '#0b7a52', marginTop: 8 }}>{info}</Text>}
               <Btn title={busy ? 'Aguarde…' : mode === 'forgot' ? 'Enviar link' : tab === 'login' ? 'Entrar' : 'Criar conta'} disabled={busy} onPress={submitEmail} />
