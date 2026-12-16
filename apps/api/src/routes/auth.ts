@@ -168,12 +168,19 @@ async function socialLogin(id: SocialIdentity, res: any) {
   if (linked) return session(linked.id, res);
 
   if (id.email) {
-    const same = await one<{ id: string; password_hash: string | null }>('SELECT id, password_hash FROM users WHERE email=$1', [id.email]);
+    const same = await one<{ id: string; password_hash: string | null; email_verified_at: string | null }>(
+      'SELECT id, password_hash, email_verified_at FROM users WHERE email=$1', [id.email]);
     if (same) {
-      // Contas criadas com e-mail e senha não têm o e-mail confirmado; ligar automaticamente permitiria
-      // que alguém "reservasse" o e-mail de outra pessoa. Nesse caso, a pessoa entra com a senha.
-      if (same.password_hash) throw new HttpError(409, 'Já existe uma conta com este e-mail. Toque em "Problemas para entrar?" e entre com o código no e-mail.');
-      await q(`UPDATE users SET ${col}=$2, email_verified_at = COALESCE(email_verified_at, now()) WHERE id=$1`, [same.id, id.sub]);
+      // O Google/Apple/Facebook confirmam que a pessoa é dona do e-mail, então a conta é ligada a ela.
+      // Uma conta antiga com senha e e-mail nunca confirmado só é ligada quando o login com senha está
+      // desativado (produção): a senha é apagada, então quem a criou não consegue mais entrar nela.
+      if (same.password_hash && !same.email_verified_at && PASSWORD_LOGIN)
+        throw new HttpError(409, 'Já existe uma conta com este e-mail. Toque em "Problemas para entrar?" e entre com o código no e-mail.');
+      await q(
+        `UPDATE users SET ${col}=$2, email_verified_at = COALESCE(email_verified_at, now()),
+           password_hash = CASE WHEN $3 THEN password_hash ELSE NULL END WHERE id=$1`,
+        [same.id, id.sub, PASSWORD_LOGIN],
+      );
       return session(same.id, res);
     }
   }
