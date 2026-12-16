@@ -27,6 +27,7 @@ export default function ProfileSheet({ profile, onClose, onBlocked }: { profile:
       {profile.anthem.image ? <img src={profile.anthem.image} alt="" /> : <span>🎵</span>}
       <div><b>{profile.anthem.title}</b><small>{profile.anthem.artist}</small></div>
       {profile.anthem.spotifyId && <a href={`https://open.spotify.com/track/${profile.anthem.spotifyId}`} target="_blank" rel="noreferrer">Ouvir</a>}
+      {profile.anthem.appleId && <a href={`https://music.apple.com/br/song/${profile.anthem.appleId}`} target="_blank" rel="noreferrer">Ouvir</a>}
     </div></section>,
   );
   const rest = profile.photos.slice(1);

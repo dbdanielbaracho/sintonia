@@ -214,8 +214,18 @@ export const isAllowedGif = (url: string) => /^https:\/\/(media\d*\.tenor\.com|m
 
 // ---------- Hino (Spotify, opcional) ----------
 let spotifyToken: { token: string; exp: number } | null = null;
+// Sem Spotify configurado, a busca usa o catálogo público da Apple (iTunes Search API, gratuito e sem chave).
+async function searchItunes(qs: string) {
+  const u = new URL('https://itunes.apple.com/search');
+  u.search = new URLSearchParams({ term: qs, entity: 'song', limit: '10', country: 'BR' }).toString();
+  const d: any = await (await fetch(u)).json();
+  return (d.results ?? []).map((t: any) => ({
+    appleId: String(t.trackId), title: t.trackName, artist: t.artistName, image: t.artworkUrl100,
+  }));
+}
+
 export async function searchSongs(qs: string) {
-  if (!process.env.SPOTIFY_CLIENT_ID || !process.env.SPOTIFY_CLIENT_SECRET) throw new HttpError(503, 'Busca de músicas não configurada');
+  if (!process.env.SPOTIFY_CLIENT_ID || !process.env.SPOTIFY_CLIENT_SECRET) return searchItunes(qs);
   if (!spotifyToken || spotifyToken.exp < Date.now()) {
     const r = await fetch('https://accounts.spotify.com/api/token', {
       method: 'POST',
@@ -236,7 +246,9 @@ export async function searchSongs(qs: string) {
     spotifyId: t.id, title: t.name, artist: t.artists.map((a: any) => a.name).join(', '), image: t.album.images?.at(-1)?.url,
   }));
 }
-export const songsEnabled = () => !!(process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET);
+export const songsEnabled = () => true;
+// Capas de música só dos serviços que usamos (evita imagem de qualquer site no perfil).
+export const isAllowedCover = (url: string) => /^https:\/\/([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com|mzstatic\.com)\//i.test(url);
 
 // ---------- Busca de cidades (Passaporte) — Open-Meteo, gratuito e sem chave ----------
 export async function searchCities(qs: string) {

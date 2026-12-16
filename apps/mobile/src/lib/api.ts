@@ -23,7 +23,7 @@ export interface Me extends Profile {
   passport: { lat: number; lng: number; city: string } | null; incognito: boolean; verificationPending: boolean;
 }
 export type Plan = 'free' | 'plus' | 'gold' | 'platinum';
-export interface Anthem { title: string; artist: string; spotifyId?: string; image?: string }
+export interface Anthem { title: string; artist: string; spotifyId?: string; appleId?: string; image?: string }
 export const PLAN_RANK: Record<Plan, number> = { free: 0, plus: 1, gold: 2, platinum: 3 };
 export const PLAN_NAME: Record<Plan, string> = { free: 'Grátis', plus: 'Plus', gold: 'Gold', platinum: 'Platinum' };
 export const PLAN_COLOR: Record<Plan, [string, string]> = { free: ['#7b2ff7', '#f107a3'], plus: ['#fd5068', '#ff7854'], gold: ['#f7c948', '#e0a500'], platinum: ['#4a4a4a', '#111111'] };

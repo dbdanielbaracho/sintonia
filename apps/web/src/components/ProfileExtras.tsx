@@ -102,9 +102,9 @@ export function AnthemEditor({ value, onChange }: { value: Anthem | null; onChan
         </div>
       ) : catalog?.features.songs ? (
         <>
-          <input placeholder="Buscar música no Spotify" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input placeholder="Buscar música" value={q} onChange={(e) => setQ(e.target.value)} />
           {results.map((r) => (
-            <button type="button" key={r.spotifyId} className="anthem pick" onClick={() => { onChange(r); setQ(''); }}>
+            <button type="button" key={r.spotifyId ?? r.appleId ?? r.title} className="anthem pick" onClick={() => { onChange(r); setQ(''); }}>
               {r.image ? <img src={r.image} alt="" /> : <span>🎵</span>}<div><b>{r.title}</b><small>{r.artist}</small></div>
             </button>
           ))}

@@ -7,7 +7,7 @@ import { HttpError, parse, ageFrom, type AuthedRequest } from '../lib.js';
 import { meProfile, recomputeOnboarded, GOALS, MAX_PHOTOS } from '../profiles.js';
 import { PROMPTS, LIFESTYLE, VERIFY_POSES } from '../catalog.js';
 import { has, requireFeature } from '../plans.js';
-import { compareFaces } from '../external.js';
+import { compareFaces, isAllowedCover } from '../external.js';
 import crypto from 'node:crypto';
 import { ALLOWED_MIME, savePhoto, deletePhoto } from '../storage.js';
 void has;
@@ -53,7 +53,7 @@ const Patch = z
     prompts: z.array(z.object({ q: z.enum(PROMPTS), a: z.string().trim().min(1).max(150) })).max(3),
     lifestyle: z.object(Object.fromEntries(Object.entries(LIFESTYLE).map(([k, v]) => [k, z.enum(v.options as unknown as [string, ...string[]]).nullable().optional()]))),
     heightCm: z.number().int().min(120).max(230).nullable(),
-    anthem: z.object({ title: z.string().trim().min(1).max(100), artist: z.string().trim().max(100), spotifyId: z.string().max(64).optional(), image: z.string().url().max(500).optional() }).nullable(),
+    anthem: z.object({ title: z.string().trim().min(1).max(100), artist: z.string().trim().max(100), spotifyId: z.string().regex(/^[A-Za-z0-9]{1,64}$/).optional(), appleId: z.string().regex(/^\d{1,20}$/).optional(), image: z.string().url().max(500).refine(isAllowedCover, 'capa inválida').optional() }).nullable(),
     incognito: z.boolean(),
   })
   .partial();

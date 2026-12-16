@@ -17,7 +17,7 @@ export interface Me extends Profile {
   passport: { lat: number; lng: number; city: string } | null; incognito: boolean; verificationPending: boolean;
 }
 export type Plan = 'free' | 'plus' | 'gold' | 'platinum';
-export interface Anthem { title: string; artist: string; spotifyId?: string; image?: string }
+export interface Anthem { title: string; artist: string; spotifyId?: string; appleId?: string; image?: string }
 export const PLAN_RANK: Record<Plan, number> = { free: 0, plus: 1, gold: 2, platinum: 3 };
 export const PLAN_NAME: Record<Plan, string> = { free: 'Grátis', plus: 'Plus', gold: 'Gold', platinum: 'Platinum' };
 export const hasPlan = (me: { plan: Plan } | null, p: Plan) => !!me && PLAN_RANK[me.plan] >= PLAN_RANK[p];

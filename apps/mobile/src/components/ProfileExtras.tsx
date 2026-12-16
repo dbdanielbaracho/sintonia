@@ -100,9 +100,9 @@ export function ExtrasEditor({ value, onChange }: { value: Extras; onChange: (v:
         </View>
       ) : catalog.features.songs ? (
         <>
-          <TextInput style={s.input} placeholder="Buscar música no Spotify" placeholderTextColor={C.muted} value={q} onChangeText={setQ} />
+          <TextInput style={s.input} placeholder="Buscar música" placeholderTextColor={C.muted} value={q} onChangeText={setQ} />
           {q.trim().length >= 2 && songs.map((r) => (
-            <Pressable key={r.spotifyId ?? r.title} style={[s.row, { paddingVertical: 8 }]} onPress={() => { onChange({ ...value, anthem: r }); setQ(''); setSongs([]); }}>
+            <Pressable key={r.spotifyId ?? r.appleId ?? r.title} style={[s.row, { paddingVertical: 8 }]} onPress={() => { onChange({ ...value, anthem: r }); setQ(''); setSongs([]); }}>
               {r.image ? <Image source={{ uri: r.image }} style={{ width: 40, height: 40, borderRadius: 6 }} /> : <Text>🎵</Text>}
               <View><Text style={{ fontWeight: '600' }}>{r.title}</Text><Text style={s.muted}>{r.artist}</Text></View>
             </Pressable>
