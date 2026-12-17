@@ -67,7 +67,11 @@
     },
     "extra": {
       "apiUrl": "https://sintonia.predibeacon.com",
-      "webUrl": "https://sintonia.predibeacon.com"
-    }
+      "webUrl": "https://sintonia.predibeacon.com",
+      "eas": {
+        "projectId": "c7fa5cfd-be6d-4593-80aa-4ca4bd37c539"
+      }
+    },
+    "owner": "hsit-sintonia"
   }
 }
