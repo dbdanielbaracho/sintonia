@@ -63,6 +63,9 @@ export function Privacy() {
         <li><b>Verificação do perfil:</b> se você pedir o selo de verificado, a selfie enviada é comparada com suas fotos (podemos usar o serviço de reconhecimento facial da Amazon Web Services) e fica guardada de forma privada, só para essa análise.</li>
         <li><b>Modos e extras do perfil (opcionais):</b> seu @ do Instagram (só aparece para quem deu match com você), as músicas que você escolhe para o Modo Música, o signo (calculado pela sua data de nascimento, só aparece se você ativar o Modo Astrologia) e, no Modo Universitário, o e-mail da faculdade — usado só para confirmar onde você estuda; no perfil aparece apenas o nome da faculdade.</li>
         <li><b>Mensagens:</b> para evitar assédio, o texto das mensagens é analisado automaticamente na hora do envio; se parecer ofensivo, pedimos confirmação ("Tem certeza?") e quem recebe pode denunciar com um toque. Também vale para o chat em grupo do Double Date.</li>
+        <li><b>Share My Date (opcional):</b> se você planejar um encontro, guardamos dia, horário, lugar e recado. Quem recebe o seu link vê essas informações e o nome e a foto principal do seu match; quem tem conta no Sintonia também vê o perfil dele. O link para de funcionar 1 dia depois do encontro ou quando você cancela.</li>
+        <li><b>Matchmaker:</b> quando alguém abre uma sessão de Matchmaker, os amigos convidados (até 15, por 24 horas, mesmo sem conta) veem perfis da descoberta dessa pessoa — inclusive o seu, se você aparecer para ela — e podem recomendá-los. Eles não veem distância exata, Instagram nem conversas, e não podem curtir nem mandar mensagem. Perfis em Modo Incógnito não aparecem no Matchmaker.</li>
+        <li><b>Notificações:</b> se você permitir, guardamos o identificador do seu aparelho ou navegador para enviar avisos de match, mensagens e curtidas (pelos serviços de notificação do Google, da Apple, da Mozilla ou da Microsoft, conforme o aparelho). Você escolhe quais receber em Configurações → Notificações.</li>
         <li><b>Contatos bloqueados:</b> se você usar "bloquear contatos", seu celular transforma cada número em um código irreversível (hash) antes de enviar; não recebemos nem guardamos os números.</li>
         <li><b>Localização aproximada:</b> usada para mostrar pessoas próximas. Outras pessoas veem só a distância arredondada, nunca sua posição.</li>
         <li><b>Uso:</b> curtidas, matches, mensagens, denúncias, bloqueios e data do último acesso.</li>
@@ -97,7 +100,7 @@ export function DataDeletion() {
         <li>Vá em <b>Perfil → Configurações</b>.</li>
         <li>No fim da página, toque em <b>Excluir conta</b>, digite <b>EXCLUIR</b> e confirme.</li>
       </ol>
-      <p>Na hora, apagamos seu perfil, fotos, selfies de verificação, curtidas, matches, mensagens (inclusive do Double Date), duplas e contatos bloqueados. Se você tiver assinatura, cancele antes em Configurações → Gerenciar assinatura.</p>
+      <p>Na hora, apagamos seu perfil, fotos, selfies de verificação, curtidas, matches, mensagens (inclusive do Double Date), duplas, encontros compartilhados, sessões do Matchmaker, aparelhos para notificações e contatos bloqueados. Se você tiver assinatura, cancele antes em Configurações → Gerenciar assinatura.</p>
       <h3>Sem acesso à conta</h3>
       <p>Escreva para <a href={`mailto:${LEGAL.email}?subject=Excluir%20minha%20conta%20do%20Sintonia`}>{LEGAL.email}</a> com o assunto "Excluir minha conta", informando o celular ou e-mail da conta. Confirmamos que é você e apagamos tudo em até 15 dias.</p>
       <p className="muted">Guardamos apenas o que a lei obriga, como registros de acesso por 6 meses (Marco Civil da Internet).</p>

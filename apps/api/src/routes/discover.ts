@@ -22,7 +22,7 @@ export function searchPoint(me: any) {
 }
 
 // Filtro comum: compatibilidade nos dois sentidos, bloqueios (inclusive contatos da agenda) e Incógnito.
-function candidateSql(extraWhere = '') {
+export function candidateSql(extraWhere = '') {
   return `
     SELECT u.*, ${DISTANCE_SQL('$2', '$3', 'COALESCE(u.passport_lat, u.lat)', 'COALESCE(u.passport_lng, u.lng)')} AS distance_km
       FROM users u
@@ -36,7 +36,7 @@ function candidateSql(extraWhere = '') {
        AND (NOT u.incognito OR EXISTS (SELECT 1 FROM swipes s WHERE s.swiper_id = u.id AND s.swiped_id = $1 AND s.action <> 'pass'))
        ${extraWhere}`;
 }
-function candidateParams(me: any) {
+export function candidateParams(me: any) {
   const pt = searchPoint(me);
   return [me.id, pt.lat, pt.lng, me.show_me, me.gender, me.min_age, me.max_age, ageFrom(me.birthdate), me.max_distance_km, me.phone_hash ?? ''];
 }
@@ -80,11 +80,17 @@ r.get('/discover', async (req, res) => {
   }
   const rows = await q(
     `WITH c AS (${candidateSql(where)})
-     SELECT c.*, th.action AS their_action, th.priority AS their_priority, th.note AS their_note
+     SELECT c.*, th.action AS their_action, th.priority AS their_priority, th.note AS their_note, rec.names AS rec_by
        FROM c LEFT JOIN swipes th ON th.swiper_id = c.id AND th.swiped_id = $1
+       -- Matchmaker: perfis que os amigos recomendaram aparecem primeiro, com o nome de quem recomendou.
+       LEFT JOIN LATERAL (
+         SELECT array_agg(DISTINCT mm.name) names FROM mm_votes v
+           JOIN mm_matchmakers mm ON mm.id = v.matchmaker_id JOIN mm_sessions ss ON ss.id = mm.session_id
+          WHERE ss.user_id = $1 AND v.profile_id = c.id AND v.action = 'like') rec ON true
       ${distance}
       ORDER BY (c.superboost_until IS NOT NULL AND c.superboost_until > now()) DESC,
                (c.boost_until IS NOT NULL AND c.boost_until > now()) DESC,
+               (rec.names IS NOT NULL) DESC,
                (th.action = 'superlike') DESC NULLS LAST,
                (th.priority) DESC NULLS LAST,
                random()
@@ -116,6 +122,7 @@ r.get('/discover', async (req, res) => {
     ...publicProfile(u, photos.get(u.id), u.distance_km),
     ...extra,
     superlikedYou: u.their_action === 'superlike',
+    recommendedBy: cfg().enabled.matchmaker ? u.rec_by ?? [] : [],
     note: u.their_action && u.their_action !== 'pass' ? u.their_note : null,
   })));
 });
@@ -230,12 +237,22 @@ r.post('/swipes', async (req, res) => {
     const p = (id: string) => publicProfile(full.find((x) => x.id === id), photos.get(id), null, { matched: true });
     emitTo(targetId, 'match:new', { matchId: result.matchId, user: p(meId) });
     emitTo(meId, 'match:new', { matchId: result.matchId, user: p(targetId) });
-    notify(targetId, 'Deu match! 🎉', `Você e ${me.name} se curtiram.`, { matchId: result.matchId });
+    notify(targetId, 'matches', 'Deu match! 🎉', `Você e ${me.name} se curtiram.`, `/chat/${result.matchId}`);
     return res.json({ matched: true, matchId: result.matchId, user: p(targetId) });
   }
-  if (action === 'superlike') notify(targetId, 'Alguém te deu um Super Like ⭐', 'Abra o app para descobrir quem é.');
+  if (action === 'superlike') notify(targetId, 'superlikes', 'Alguém te deu um Super Like ⭐', 'Abra o Sintonia para descobrir quem é.', '/likes');
+  else if (action === 'like') notifyLike(targetId);
   res.json({ matched: false, missedMatch: result.missedMatch });
 });
+
+// "Alguém curtiu você": no máximo uma notificação por hora para a mesma pessoa, como o Tinder agrupa as curtidas.
+async function notifyLike(targetId: string) {
+  const r = await one(
+    `UPDATE users SET last_like_push_at = now() WHERE id=$1 AND (last_like_push_at IS NULL OR last_like_push_at < now() - interval '1 hour') RETURNING id`,
+    [targetId],
+  );
+  if (r) notify(targetId, 'likes', 'Você tem uma nova curtida 💛', 'Alguém curtiu seu perfil. Continue deslizando para encontrar.', '/likes');
+}
 
 // Voltar atrás no último swipe (Plus+). Não desfaz match.
 r.post('/swipes/rewind', async (req, res) => {

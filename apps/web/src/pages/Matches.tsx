@@ -1,3 +1,5 @@
+import { BrowserPush } from '../components/Notifications';
+import { pushState, type PushState } from '../push';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, media, type DdMatch, type MatchItem } from '../api';
@@ -9,6 +11,21 @@ export function timeAgo(iso: string) {
   if (s < 3600) return `${Math.floor(s / 60)} min`;
   if (s < 86400) return `${Math.floor(s / 3600)} h`;
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+}
+
+// Convite para ativar as notificações do navegador (some se a pessoa ativar ou dispensar).
+function PushPrompt() {
+  const [hidden, setHidden] = useState(() => localStorage.getItem('push-ask') === 'no');
+  const [state, setState] = useState<PushState | null>(null);
+  useEffect(() => { pushState().then(setState); }, []);
+  if (hidden || (state !== 'off' && state !== 'ios-install')) return null;
+  return (
+    <div className="push-prompt">
+      <button className="push-x" aria-label="Agora não" onClick={() => { localStorage.setItem('push-ask', 'no'); setHidden(true); }}>✕</button>
+      <b>🔔 Saiba na hora quando chegar mensagem</b>
+      <BrowserPush compact onChange={setState} />
+    </div>
+  );
 }
 
 export default function Matches() {
@@ -37,6 +54,7 @@ export default function Matches() {
 
   return (
     <div className="page">
+      <PushPrompt />
       <h3 className="section">Novos matches</h3>
       {fresh.length === 0 ? <p className="muted">Nenhum match novo. Continue deslizando!</p> : (
         <div className="new-matches">

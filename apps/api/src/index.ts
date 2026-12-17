@@ -21,6 +21,9 @@ import matchRoutes, { sendMessage, markRead, loadMatch } from './routes/matches.
 import safetyRoutes from './routes/safety.js';
 import premiumRoutes, { stripeWebhook } from './routes/premium.js';
 import miscRoutes from './routes/misc.js';
+import publicRoutes from './routes/public.js';
+import dateRoutes from './routes/dates.js';
+import { matchmakerRoutes, matchmakerGuestRoutes } from './routes/matchmaker.js';
 
 const app = express();
 const server = http.createServer(app);
@@ -63,10 +66,14 @@ app.get('/api/legal', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api', miscRoutes);
+app.use('/api', publicRoutes);
+app.use('/api/mm', matchmakerGuestRoutes);
 app.use('/api/premium', premiumRoutes);
 app.use('/api/me', requireAuth, meRoutes);
 app.use('/api/matches', requireAuth, matchRoutes);
 app.use('/api/dd', requireAuth, ddRoutes);
+app.use('/api/dates', requireAuth, dateRoutes);
+app.use('/api/matchmaker', requireAuth, matchmakerRoutes);
 app.use('/api', requireAuth, discoverRoutes);
 app.use('/api', requireAuth, safetyRoutes);
 
@@ -74,6 +81,8 @@ app.use('/api', requireAuth, safetyRoutes);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDist = path.resolve(here, '..', '..', 'web', 'dist');
 if (fs.existsSync(webDist)) {
+  // O service worker (notificações do site) não pode ficar em cache, senão as atualizações demoram a chegar.
+  app.get('/sw.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(webDist, 'sw.js')); });
   app.use(express.static(webDist, { index: false, maxAge: '1h' }));
   app.get(/^\/(?!api|media|socket\.io).*/, (_req, res) => res.sendFile(path.join(webDist, 'index.html')));
 }
@@ -122,7 +131,7 @@ io.on('connection', (socket) => {
         if (ev === 'call:invite') {
           const me = await one<{ name: string }>('SELECT name FROM users WHERE id=$1', [userId]);
           emitTo(m.otherId, ev, { ...p, matchId: m.id, from: userId, fromName: me?.name });
-          notify(m.otherId, me?.name ?? 'Sintonia', 'Está te chamando para uma videochamada 📹', { matchId: m.id });
+          notify(m.otherId, 'messages', me?.name ?? 'Sintonia', 'Está te chamando para uma videochamada 📹', `/chat/${m.id}`);
         } else emitTo(m.otherId, ev, { ...p, matchId: m.id, from: userId });
       } catch {}
     });

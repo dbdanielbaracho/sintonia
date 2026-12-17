@@ -18,6 +18,7 @@ import { Phone, Email } from './auth.js';
 import { sendEmailCode, checkEmailCode } from '../emailCodes.js';
 import { rateLimit } from 'express-rate-limit';
 import { collegeDomain, collegeKey, collegeName } from '../college.js';
+import { saveDevice, removeDevice, prefsOf, NOTIF_KINDS } from '../push.js';
 
 const emailLimiter = rateLimit({ windowMs: 60 * 60_000, limit: 8, standardHeaders: true, legacyHeaders: false });
 
@@ -257,10 +258,47 @@ r.post('/verification/:id/selfie', upload.single('selfie'), async (req, res) => 
   res.json(await meProfile(uid(req)));
 });
 
+// ---------- Notificações push ----------
+// App (Expo): token do aparelho. { token: null, previous } tira este aparelho (ao sair da conta).
 r.put('/push-token', async (req, res) => {
-  const { token } = parse(z.object({ token: z.string().max(200).nullable() }), req.body);
-  await q('UPDATE users SET push_token=$2 WHERE id=$1', [uid(req), token]);
+  const { token, previous, platform } = parse(
+    z.object({ token: z.string().max(200).nullable(), previous: z.string().max(200).optional(), platform: z.enum(['ios', 'android']).optional() }),
+    req.body,
+  );
+  if (token) {
+    if (!/^Expo(nent)?PushToken\[[^\]]+\]$/.test(token)) throw new HttpError(400, 'Token inválido');
+    await saveDevice(uid(req), 'expo', token, null, platform ?? null);
+  } else if (previous) await removeDevice(uid(req), previous);
+  else await q(`DELETE FROM push_devices WHERE user_id=$1 AND kind='expo'`, [uid(req)]);
   res.json({ ok: true });
+});
+
+// Site (Web Push): a "inscrição" que o navegador devolve.
+// Só aceitamos endpoints dos serviços de push dos navegadores (Google, Mozilla, Apple, Microsoft):
+// o servidor faz requisições para esse endereço, então nada de URL arbitrária.
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /(^|\.)notify\.windows\.com$/];
+const isPushHost = (u: string) => { try { const x = new URL(u); return x.protocol === 'https:' && PUSH_HOSTS.some((re) => re.test(x.hostname)); } catch { return false; } };
+const WebSub = z.object({
+  endpoint: z.string().url().max(1000).refine(isPushHost, 'endpoint inválido'),
+  keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
+});
+r.put('/push/web', async (req, res) => {
+  const sub = parse(WebSub, req.body);
+  await saveDevice(uid(req), 'web', sub.endpoint, sub.keys, 'web');
+  res.json({ ok: true });
+});
+r.delete('/push/web', async (req, res) => {
+  const { endpoint } = parse(z.object({ endpoint: z.string().max(1000) }), req.body);
+  await removeDevice(uid(req), endpoint);
+  res.json({ ok: true });
+});
+
+// Quais notificações receber (como em Configurações → Notificações no Tinder).
+r.put('/notifications', async (req, res) => {
+  const body = parse(z.object(Object.fromEntries(NOTIF_KINDS.map((k) => [k, z.boolean().optional()]))), req.body);
+  const cur = prefsOf((await one('SELECT notif_prefs FROM users WHERE id=$1', [uid(req)]))!);
+  await q('UPDATE users SET notif_prefs=$2 WHERE id=$1', [uid(req), JSON.stringify({ ...cur, ...body })]);
+  res.json(await meProfile(uid(req)));
 });
 
 r.post('/photos', upload.single('photo'), async (req, res) => {

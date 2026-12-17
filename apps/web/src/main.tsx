@@ -19,7 +19,12 @@ import PaywallModal from './components/Paywall';
 import VideoCall from './components/VideoCall';
 import { PLAN_NAME } from './api';
 import { Icon } from './components/Icon';
+import { registerSW } from './push';
+import ShareDatePage from './pages/ShareDate';
+import { MatchmakerGuest, MatchmakerPage } from './pages/Matchmaker';
 import './styles.css';
+
+registerSW();
 
 function Shell() {
   const { me, loading, unread } = useSession();
@@ -28,6 +33,9 @@ function Shell() {
   if (loc.pathname === '/privacidade') return <Privacy />;
   if (loc.pathname === '/excluir-dados') return <DataDeletion />;
   if (loc.pathname === '/redefinir-senha') return <ResetPassword />;
+  // Páginas abertas por link, que funcionam sem conta (como no Tinder): encontro compartilhado e Matchmaker.
+  if (loc.pathname.startsWith('/encontro/')) return <ShareDatePage />;
+  if (loc.pathname.startsWith('/cupido/') && !loading) return <MatchmakerGuest />;
   if (loading) return <div className="center-screen"><div className="logo-pulse">💞</div></div>;
   if (!me) return <Auth />;
   if (!me.onboarded) return <Onboarding />;
@@ -50,6 +58,7 @@ function Shell() {
           <Route path="/double-date" element={<DoubleDate />} />
           <Route path="/double-date/convite/:code" element={<DdInvite />} />
           <Route path="/double-date/chat/:matchId" element={<DdChat />} />
+          <Route path="/matchmaker" element={<MatchmakerPage />} />
           <Route path="/admin" element={me.isAdmin ? <Admin /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

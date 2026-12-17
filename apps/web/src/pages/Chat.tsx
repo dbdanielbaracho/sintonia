@@ -10,6 +10,8 @@ import GifPicker from '../components/GifPicker';
 import { startCall } from '../components/VideoCall';
 import { VerifiedBadge } from '../components/SwipeCard';
 import { useCatalog } from '../hooks/useCatalog';
+import ShareDateDialog from '../components/ShareDate';
+import { isOn } from '../api';
 
 const ICEBREAKERS = ['Qual foi a melhor viagem da sua vida?', 'Pizza de domingo ou churrasco?', 'Que música você tá ouvindo sem parar?'];
 
@@ -29,6 +31,7 @@ export default function Chat() {
   const [gifOpen, setGifOpen] = useState(false);
   const [receipts, setReceipts] = useState(false);
   const [ays, setAys] = useState<string | null>(null);
+  const [dateOpen, setDateOpen] = useState(false);
   const catalog = useCatalog();
   const bottom = useRef<HTMLDivElement>(null);
   const typingTimer = useRef<number | undefined>(undefined);
@@ -122,6 +125,7 @@ export default function Chat() {
         {menu && (
           <div className="menu" onClick={() => setMenu(false)}>
             <button onClick={() => setSheet(true)}>Ver perfil</button>
+            {isOn(catalog, 'shareMyDate') && <button onClick={() => setDateOpen(true)}>📅 Share My Date: compartilhar encontro</button>}
             <button onClick={unmatch}>Desfazer match</button>
             <button className="danger" onClick={() => setReport(true)}>Denunciar / bloquear</button>
           </div>
@@ -158,6 +162,7 @@ export default function Chat() {
       </form>
       {ays && <AreYouSureDialog text={ays} onEdit={() => setAys(null)} onSend={() => { const t = ays; setAys(null); setText(''); send(undefined, t, undefined, true); }} />}
       {sheet && <ProfileSheet profile={user} onClose={() => setSheet(false)} onBlocked={() => nav('/matches')} />}
+      {dateOpen && <ShareDateDialog matchId={matchId} other={user} onClose={() => setDateOpen(false)} />}
       {report && <ReportDialog user={user} onClose={() => setReport(false)} onDone={() => nav('/matches')} />}
     </div>
   );

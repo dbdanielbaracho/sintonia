@@ -10,6 +10,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: config.name ?? 'Sintonia',
     slug: config.slug ?? 'sintonia',
     plugins,
+    // Notificações no Android (FCM): o google-services.json do Firebase vem como arquivo secreto do EAS (GOOGLE_SERVICES_JSON).
+    android: { ...config.android, ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}) },
     extra: {
       ...config.extra,
       apiUrl: process.env.EXPO_PUBLIC_API_URL ?? config.extra?.apiUrl,

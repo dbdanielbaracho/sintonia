@@ -8,6 +8,7 @@ import { useCatalog } from '@/components/ProfileExtras';
 import { useSession } from '@/lib/session';
 import SwipeCard, { type SwipeAction, type SwipeCardHandle } from '@/components/SwipeCard';
 import { Btn, ProfileModal, notifyMsg, upsell } from '@/components/ui';
+import { shareMatchmaker } from '../matchmaker';
 import { C, s } from '@/lib/theme';
 
 export default function Discover() {
@@ -149,7 +150,12 @@ export default function Discover() {
         </Pressable>
       </Modal>
       {boostSheet && <BoostSheet usage={usage} onBoost={boost} onSuperBoost={superBoost} onClose={() => setBoostSheet(false)} />}
-      {info && <ProfileModal profile={info} onClose={() => setInfo(null)} onBlocked={() => setDeck((d) => d.filter((x) => x.id !== info.id))} />}
+      {info && (
+        <ProfileModal profile={info} onClose={() => setInfo(null)} onBlocked={() => setDeck((d) => d.filter((x) => x.id !== info.id))}>
+          {isOn(catalog, 'matchmaker') && <Btn title="💘 Pedir opinião aos amigos" variant="outline" style={{ marginTop: 24 }}
+            onPress={() => shareMatchmaker(info.id).catch((e) => notifyMsg(e.message))} />}
+        </ProfileModal>
+      )}
     </View>
   );
 }

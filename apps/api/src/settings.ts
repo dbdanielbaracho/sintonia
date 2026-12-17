@@ -33,6 +33,8 @@ export const FEATURES = {
   musicMode: { label: 'Modo Música', paid: false },
   astrologyMode: { label: 'Modo Astrologia', paid: false },
   collegeMode: { label: 'Modo Universitário', paid: false },
+  shareMyDate: { label: 'Share My Date (compartilhar encontro)', paid: false },
+  matchmaker: { label: 'Matchmaker (amigos recomendam)', paid: false },
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
 type PaidKey = { [K in FeatureKey]: (typeof FEATURES)[K]['paid'] extends true ? K : never }[FeatureKey];
@@ -61,6 +63,9 @@ export const ConfigSchema = z.object({
     superBoostPeakEnd: z.number().int().min(1).max(24),
     musicSongsMax: z.number().int().min(3).max(50),
     doubleDateFriends: z.number().int().min(1).max(10),
+    shareDateDaysAhead: z.number().int().min(1).max(90),
+    matchmakerHours: z.number().int().min(1).max(168),
+    matchmakerMaxFriends: z.number().int().min(1).max(50),
   }).refine((l) => l.minPhotos <= l.maxPhotos, { message: 'o mínimo de fotos não pode passar do máximo', path: ['minPhotos'] })
     .refine((l) => l.superBoostPeakStart < l.superBoostPeakEnd, { message: 'o horário de pico precisa começar antes de terminar', path: ['superBoostPeakStart'] }),
   // Modo Universitário: domínios de e-mail aceitos além dos reconhecidos automaticamente (*.edu, *.edu.br, universidades públicas…)
@@ -100,6 +105,7 @@ export const DEFAULT_CONFIG: Config = {
     minPhotos: 2, maxPhotos: 9, bioMaxChars: 500, messageMaxChars: 2000,
     maxDistanceKm: 160, verifyAutoApprove: 90,
     superBoostHours: 3, superBoostPeakStart: 18, superBoostPeakEnd: 23, musicSongsMax: 20, doubleDateFriends: 3,
+    shareDateDaysAhead: 30, matchmakerHours: 24, matchmakerMaxFriends: 15,
   },
   college: { extraDomains: [] },
   pricing: { ageTiers: [{ minAge: 18, percent: 100 }], countries: [], defaultCountry: 'BR' },

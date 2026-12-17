@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { io, type Socket } from 'socket.io-client';
+import { router } from 'expo-router';
 import { api, tokens, API_URL, WEB_URL, setLogoutHandler, type Me, type Profile } from './api';
 
 interface MatchPopup { matchId: string; user: Profile }
@@ -23,15 +24,36 @@ Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
+let myPushToken: string | null = null;
+
+// Registra este celular para receber notificações (match, mensagem, curtidas…). No Android, o canal "default"
+// com prioridade máxima faz a notificação aparecer no topo da tela, como no Tinder.
 async function registerPush() {
   if (Platform.OS === 'web' || !Device.isDevice) return;
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('default', {
+      name: 'Matches e mensagens',
+      // eslint-disable-next-line import/namespace -- AndroidImportance é um enum exportado em runtime (o lint não enxerga)
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 200, 120, 200], lightColor: '#A12ED6',
+    }).catch(() => {});
+  }
   const { status } = await Notifications.requestPermissionsAsync();
   if (status !== 'granted') return;
   const projectId = (Constants.expoConfig?.extra as any)?.eas?.projectId;
   try {
     const { data } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
-    await api('/me/push-token', { method: 'PUT', body: { token: data } });
+    myPushToken = data;
+    await api('/me/push-token', { method: 'PUT', body: { token: data, platform: Platform.OS === 'ios' ? 'ios' : 'android' } });
   } catch { /* sem projectId do EAS ainda — push fica desativado */ }
+}
+
+// Tocar na notificação abre a tela certa (conversa, curtidas, Double Date…).
+function openFromNotification(n: Notifications.Notification | undefined) {
+  const url = n?.request.content.data?.url;
+  if (typeof url !== 'string' || !url.startsWith('/')) return;
+  setTimeout(() => router.push(url as any), 300);
+  Notifications.clearLastNotificationResponse();
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -70,6 +92,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       s.on('message:new', () => refreshUnread());
       s.on('dd:message', () => refreshUnread());
       s.on('dd:match', () => refreshUnread());
+      s.on('mm:recommendation', (p: { by: string }) => Platform.OS !== 'web' && Alert.alert('Matchmaker 💘', `${p.by} recomendou alguém para você. O perfil aparece no começo da sua pilha.`));
       s.on('account:banned', () => { tokens.clear(); setMe(null); });
       // Videochamada: roda no site (WebRTC). No app, "Atender" encerra o toque e liga de volta pelo navegador.
       s.on('call:invite', (p: { matchId: string; fromName?: string }) => {
@@ -83,8 +106,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSocket(s);
       refreshUnread();
       registerPush();
+      if (Platform.OS !== 'web') openFromNotification(Notifications.getLastNotificationResponse()?.notification);
     })();
-    return () => { cancelled = true; sockRef.current?.close(); sockRef.current = null; setSocket(null); };
+    const tap = Platform.OS === 'web' ? null : Notifications.addNotificationResponseReceivedListener((r) => openFromNotification(r.notification));
+    return () => { cancelled = true; tap?.remove(); sockRef.current?.close(); sockRef.current = null; setSocket(null); };
   }, [me?.id, refreshUnread]);
 
   const login = async (email: string, password: string) => {
@@ -99,7 +124,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   };
   const acceptSession = async (d: any) => { await tokens.set(d.accessToken, d.refreshToken); setMe(d.user); };
   const logout = async () => {
-    await api('/me/push-token', { method: 'PUT', body: { token: null } }).catch(() => {});
+    // Este celular para de receber notificações desta conta (os outros aparelhos continuam).
+    await api('/me/push-token', { method: 'PUT', body: myPushToken ? { token: null, previous: myPushToken } : { token: null } }).catch(() => {});
+    myPushToken = null;
     await api('/auth/logout', { body: { refreshToken: tokens.refresh } }).catch(() => {});
     await tokens.clear();
     setMe(null);

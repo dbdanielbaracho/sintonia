@@ -107,7 +107,7 @@ export async function sendMessage(matchId: string, senderId: string, rawBody: un
   emitTo(m.otherId, 'message:new', out);
   emitTo(senderId, 'message:new', out);
   const sender = await one('SELECT name FROM users WHERE id=$1', [senderId]);
-  notify(m.otherId, sender.name, body ? body.slice(0, 120) : 'Enviou um GIF', { matchId: m.id });
+  notify(m.otherId, 'messages', sender.name, body ? body.slice(0, 120) : 'Enviou um GIF', `/chat/${m.id}`);
   return out;
 }
 

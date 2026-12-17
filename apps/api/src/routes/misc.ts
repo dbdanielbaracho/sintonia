@@ -25,6 +25,7 @@ r.get('/catalog', (_req, res) => {
       messageMaxChars: c.limits.messageMaxChars, maxDistanceKm: c.limits.maxDistanceKm, boostMinutes: c.limits.boostMinutes,
       superBoostHours: c.limits.superBoostHours, superBoostPeakStart: c.limits.superBoostPeakStart, superBoostPeakEnd: c.limits.superBoostPeakEnd,
       musicSongsMax: c.limits.musicSongsMax, doubleDateFriends: c.limits.doubleDateFriends,
+      shareDateDaysAhead: c.limits.shareDateDaysAhead, matchmakerHours: c.limits.matchmakerHours, matchmakerMaxFriends: c.limits.matchmakerMaxFriends,
     },
   });
 });

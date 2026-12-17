@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { api, tokens, freshAccessToken, API_URL, type Me, type Profile } from './api';
+import { syncPush, disablePush } from './push';
 
 interface MatchPopup { matchId: string; user: Profile }
 interface Session {
@@ -64,9 +65,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       s.on('dd:message', () => refreshUnread());
       s.on('dd:match', () => refreshUnread());
       s.on('account:banned', () => { tokens.clear(); setMe(null); });
+      s.on('mm:recommendation', () => window.dispatchEvent(new Event('mm:recommendation')));
       sockRef.current = s;
       setSocket(s);
       refreshUnread();
+      syncPush().catch(() => {});
     })();
     return () => { cancelled = true; sockRef.current?.close(); sockRef.current = null; setSocket(null); };
   }, [me?.id, refreshUnread]);
@@ -83,6 +86,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   };
   const acceptSession = (d: any) => { tokens.set(d.accessToken, d.refreshToken); setMe(d.user); };
   const logout = async () => {
+    await disablePush().catch(() => {}); // este navegador para de receber notificações da conta
     await api('/auth/logout', { body: { refreshToken: tokens.refresh } }).catch(() => {});
     tokens.clear();
     setMe(null);

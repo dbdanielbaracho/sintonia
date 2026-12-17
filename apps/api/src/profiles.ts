@@ -6,6 +6,7 @@ import { config } from './external.js';
 import { cfg } from './settings.js';
 import { signOf, signPublic } from './astro.js';
 import { enabled } from './plans.js';
+import { prefsOf } from './push.js';
 // Mínimo e máximo de fotos: painel admin (padrão 2 e 9, como no Tinder).
 export const MIN_PHOTOS = () => cfg().limits.minPhotos;
 export const MAX_PHOTOS = () => cfg().limits.maxPhotos;
@@ -93,6 +94,8 @@ export async function meProfile(userId: string) {
   return {
     ...publicProfile(u, photos, null, { matched: true }),
     astroOn: !!u.astro_on,
+    notifications: prefsOf(u),
+    pushDevices: (await one<{ n: number }>('SELECT count(*)::int n FROM push_devices WHERE user_id=$1', [userId]))!.n,
     mySign: signPublic(signOf(u.birthdate)),
     collegeEmail: u.college_verified_at ? u.college_email : null,
     superBoostUntil: u.superboost_until && new Date(u.superboost_until) > new Date() ? u.superboost_until : null,

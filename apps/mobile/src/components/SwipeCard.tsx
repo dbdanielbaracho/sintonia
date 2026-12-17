@@ -63,6 +63,7 @@ const SwipeCard = forwardRef<SwipeCardHandle, { profile: Profile; top: boolean; 
         <Animated.Text style={[st.stamp, { right: 24, color: C.nope, borderColor: C.nope, opacity: nopeO, transform: [{ rotate: '16deg' }] }]}>NÃO</Animated.Text>
         <Animated.Text style={[st.stamp, { alignSelf: 'center', top: '55%', color: C.super, borderColor: C.super, opacity: superO }]}>SUPER</Animated.Text>
         {profile.superlikedYou && <Text style={st.ribbon}>⭐ Te deu um Super Like</Text>}
+        {!!profile.recommendedBy?.length && <Text style={[st.ribbon, { top: profile.superlikedYou ? 56 : 22, backgroundColor: C.g2 }]}>💘 Recomendado por {profile.recommendedBy.slice(0, 2).join(' e ')}{profile.recommendedBy.length > 2 ? ` +${profile.recommendedBy.length - 2}` : ''}</Text>}
         {!!profile.note && <Text style={st.note}>💬 “{profile.note}”</Text>}
         <View style={st.info} pointerEvents="box-none">
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

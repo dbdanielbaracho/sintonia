@@ -5,7 +5,10 @@ import { Icon } from './Icon';
 import ReportDialog from './ReportDialog';
 import { VerifiedBadge } from './SwipeCard';
 
-export default function ProfileSheet({ profile, onClose, onBlocked }: { profile: Profile; onClose: () => void; onBlocked?: () => void }) {
+// readOnly: perfil aberto pelo link do Share My Date (só para ver). onAskFriends: "Pedir opinião aos amigos" (Matchmaker).
+export default function ProfileSheet({ profile, onClose, onBlocked, readOnly, onAskFriends }: {
+  profile: Profile; onClose: () => void; onBlocked?: () => void; readOnly?: boolean; onAskFriends?: () => void;
+}) {
   const [reporting, setReporting] = useState(false);
   const catalog = useCatalog();
   const goal = goalLabel(profile.relationshipGoal);
@@ -75,11 +78,12 @@ export default function ProfileSheet({ profile, onClose, onBlocked }: { profile:
           {profile.reason && <p className="muted">✨ {profile.reason}</p>}
         </div>
         <div className="sheet-flow">{flow}</div>
-        <div className="sheet-body">
+        {!readOnly && <div className="sheet-body">
+          {onAskFriends && <button className="btn btn-outline" onClick={onAskFriends}>💘 Pedir opinião aos amigos</button>}
           <button className="btn btn-outline danger" onClick={() => setReporting(true)}>
             <Icon name="shield" size={18} /> Denunciar ou bloquear {profile.name}
           </button>
-        </div>
+        </div>}
       </div>
       {reporting && (
         <ReportDialog user={profile} onClose={() => setReporting(false)} onDone={() => { setReporting(false); onBlocked?.(); onClose(); }} />

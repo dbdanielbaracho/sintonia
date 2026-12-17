@@ -14,6 +14,7 @@ export interface Profile {
   prompts: { q: string; a: string }[]; lifestyle: Record<string, string>; heightCm: number | null;
   anthem: Anthem | null; verified: boolean; note?: string | null; reason?: string; distanceKm: number | null; recentlyActive: boolean; superlikedYou?: boolean;
   instagram: string | null; songs: Song[]; zodiac: Zodiac | null; college: string | null;
+  recommendedBy?: string[]; askedAbout?: boolean;
   sharedSongs?: Song[]; sharedArtists?: string[]; compatibility?: number;
 }
 export interface Song { title: string; artist: string; appleId?: string; image?: string }
@@ -32,6 +33,7 @@ export interface Me extends Profile {
   plan: Plan; planLabel: string; planUntil: string | null; hasSubscription: boolean; superlikeCredits: number; boostCredits: number;
   passport: { lat: number; lng: number; city: string } | null; incognito: boolean; verificationPending: boolean;
   astroOn: boolean; mySign: Zodiac | null; collegeEmail: string | null; superBoostUntil: string | null; superBoostCredits: number;
+  notifications: NotifPrefs; pushDevices: number;
 }
 export type Plan = 'free' | 'plus' | 'gold' | 'platinum';
 export interface Anthem { title: string; artist: string; spotifyId?: string; appleId?: string; image?: string }
@@ -131,7 +133,7 @@ export async function uploadPhoto(uri: string, mime = 'image/jpeg'): Promise<Me>
 
 export type FeatureKey = 'unlimitedLikes' | 'rewind' | 'passport' | 'incognito' | 'likesYou' | 'topPicks' | 'priorityLikes'
   | 'messageBeforeMatch' | 'readReceipts' | 'superlike' | 'boost' | 'verification' | 'video' | 'gifs' | 'anthem' | 'contactsBlock'
-  | 'superBoost' | 'instagram' | 'areYouSure' | 'doubleDate' | 'musicMode' | 'astrologyMode' | 'collegeMode';
+  | 'superBoost' | 'instagram' | 'areYouSure' | 'doubleDate' | 'musicMode' | 'astrologyMode' | 'collegeMode' | 'shareMyDate' | 'matchmaker';
 export interface Catalog {
   prompts: string[];
   interests: string[];
@@ -140,7 +142,8 @@ export interface Catalog {
   features: { gifs: boolean; songs: boolean; video: boolean };
   featurePlan: Partial<Record<FeatureKey, Exclude<Plan, 'free'>>>;
   limits: { freeLikes: number; noteMaxChars: number; minPhotos: number; maxPhotos: number; bioMaxChars: number; maxDistanceKm: number; boostMinutes: number;
-    superBoostHours: number; superBoostPeakStart: number; superBoostPeakEnd: number; musicSongsMax: number; doubleDateFriends: number };
+    superBoostHours: number; superBoostPeakStart: number; superBoostPeakEnd: number; musicSongsMax: number; doubleDateFriends: number;
+    shareDateDaysAhead: number; matchmakerHours: number; matchmakerMaxFriends: number };
 }
 // Configurado no painel admin: plano que libera o recurso e se ele está ligado.
 export const planFor = (c: Catalog | null, f: FeatureKey): Exclude<Plan, 'free'> => c?.featurePlan[f] ?? 'plus';
@@ -157,3 +160,7 @@ export const upgradePlanFor = (code?: string): Plan | null => {
   if (code === 'out_of_superlikes' || code === 'out_of_boosts') return 'gold';
   return null;
 };
+
+export type NotifKind = 'matches' | 'messages' | 'likes' | 'superlikes' | 'doubleDate' | 'matchmaker';
+export type NotifPrefs = Record<NotifKind, boolean>;
+export interface DatePlan { id: string; matchId: string; startsAt: string; place: string; address: string | null; note: string | null; url: string; other: { id: string; name: string; photo: string | null } }

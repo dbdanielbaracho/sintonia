@@ -10,6 +10,7 @@ import { VerifiedBadge } from '../components/SwipeCard';
 import { ProfileFields, draftFrom, detectLocation, type Draft } from '../components/ProfileFields';
 import { EmailVerify } from './Auth';
 import { SongsEditor } from '../components/Modes';
+import NotificationSettings from '../components/Notifications';
 import { PromptsEditor, LifestyleEditor, AnthemEditor, VerifyFlow, extrasFrom, type Extras } from '../components/ProfileExtras';
 
 function PassportPicker({ me, setMe, flash }: { me: Me; setMe: (m: Me) => void; flash: (m: string) => void }) {
@@ -161,8 +162,12 @@ export default function ProfilePage() {
           </label>
           <button className="btn btn-primary" onClick={() => save(prefs)}>Salvar preferências</button>
 
-          {(isOn(catalog, 'doubleDate') || isOn(catalog, 'astrologyMode') || isOn(catalog, 'collegeMode')) && <h4>Modos</h4>}
+          <h4>Notificações</h4>
+          <NotificationSettings me={me} setMe={setMe} />
+
+          {(isOn(catalog, 'doubleDate') || isOn(catalog, 'astrologyMode') || isOn(catalog, 'collegeMode') || isOn(catalog, 'matchmaker')) && <h4>Modos</h4>}
           {isOn(catalog, 'doubleDate') && <Link className="btn btn-outline" to="/double-date">👯 Double Date: minhas duplas</Link>}
+          {isOn(catalog, 'matchmaker') && <Link className="btn btn-outline" to="/matchmaker">💘 Matchmaker: amigos recomendam</Link>}
           {isOn(catalog, 'astrologyMode') && <label className="switch">
             <input type="checkbox" checked={me.astroOn} onChange={(e) => save({ astroOn: e.target.checked })} />
             <span>✨ Modo Astrologia <small className="muted">— mostra seu signo{me.mySign ? ` (${me.mySign.emoji} ${me.mySign.label})` : ''} e a compatibilidade</small></span>

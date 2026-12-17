@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import NotificationSettings from '@/components/Notifications';
 import { Linking, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
@@ -108,8 +109,12 @@ export default function ProfileTab() {
             try { setMe(await api<Me>('/me/location', { method: 'PUT', body: await getLocation() })); notifyMsg('Localização atualizada ✓'); } catch (e: any) { notifyMsg(e.message); }
           }} />
 
-          {(isOn(catalog, 'doubleDate') || isOn(catalog, 'astrologyMode') || isOn(catalog, 'collegeMode')) && <Text style={s.h4}>Modos</Text>}
+          <Text style={s.h4}>Notificações</Text>
+          <NotificationSettings me={me} setMe={setMe} />
+
+          {(isOn(catalog, 'doubleDate') || isOn(catalog, 'astrologyMode') || isOn(catalog, 'collegeMode') || isOn(catalog, 'matchmaker')) && <Text style={s.h4}>Modos</Text>}
           {isOn(catalog, 'doubleDate') && <Btn title="👯 Double Date: minhas duplas" variant="outline" onPress={() => router.push('/double-date')} />}
+          {isOn(catalog, 'matchmaker') && <Btn title="💘 Matchmaker: amigos recomendam" variant="outline" onPress={() => router.push('/matchmaker')} />}
           {isOn(catalog, 'astrologyMode') && (
             <View style={[s.row, { justifyContent: 'space-between', paddingVertical: 8 }]}>
               <View style={{ flex: 1 }}><Text style={{ fontSize: 15 }}>✨ Modo Astrologia</Text><Text style={[s.muted, { fontSize: 12 }]}>Mostra seu signo{me.mySign ? ` (${me.mySign.emoji} ${me.mySign.label})` : ''} e a compatibilidade</Text></View>

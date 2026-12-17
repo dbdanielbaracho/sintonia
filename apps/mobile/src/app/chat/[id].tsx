@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { api, media, ApiError, type Message, type Profile } from '@/lib/api';
+import { api, media, ApiError, isOn, type Message, type Profile } from '@/lib/api';
+import ShareDateModal from '@/components/ShareDate';
 import { AreYouSureModal, BotherYou } from '@/components/Modes';
 import { useSession } from '@/lib/session';
 import { Chip, ProfileModal, ReportModal, VerifiedBadge, confirmAsync } from '@/components/ui';
@@ -22,6 +23,7 @@ export default function Chat() {
   const [text, setText] = useState('');
   const [typing, setTyping] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [dateOpen, setDateOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [report, setReport] = useState(false);
   const [receipts, setReceipts] = useState(false);
@@ -103,11 +105,12 @@ export default function Chat() {
           <Image source={{ uri: media(user.photos[0]?.url) }} style={{ width: 40, height: 40, borderRadius: 20 }} />
           <Text style={{ fontWeight: '700', fontSize: 17 }}>{user.name}</Text>{user.verified && <VerifiedBadge size={16} />}
         </Pressable>
-        <Pressable onPress={() => setMenu(!menu)} hitSlop={10}><Ionicons name="ellipsis-horizontal" size={24} color={C.muted} /></Pressable>
+        <Pressable onPress={() => setMenu(!menu)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Opções"><Ionicons name="ellipsis-horizontal" size={24} color={C.muted} /></Pressable>
       </View>
       {menu && (
         <View style={{ position: 'absolute', right: 10, top: 100, backgroundColor: '#fff', borderRadius: 14, zIndex: 10, elevation: 8, shadowOpacity: 0.2, shadowRadius: 12 }}>
           <Text style={{ padding: 14 }} onPress={() => { setMenu(false); setSheet(true); }}>Ver perfil</Text>
+          {isOn(catalog, 'shareMyDate') && <Text style={{ padding: 14 }} onPress={() => { setMenu(false); setDateOpen(true); }}>📅 Share My Date</Text>}
           <Text style={{ padding: 14 }} onPress={unmatch}>Desfazer match</Text>
           <Text style={{ padding: 14, color: C.nope }} onPress={() => { setMenu(false); setReport(true); }}>Denunciar / bloquear</Text>
         </View>
@@ -180,6 +183,7 @@ export default function Chat() {
       {!!ays && <AreYouSureModal text={ays} onEdit={() => setAys(null)} onSend={() => { const t = ays; setAys(null); setText(''); send(t, undefined, true); }} />}
       {sheet && <ProfileModal profile={user} onClose={() => setSheet(false)} onBlocked={() => router.back()} />}
       {report && <ReportModal user={user} onClose={() => setReport(false)} onDone={() => router.back()} />}
+      {dateOpen && <ShareDateModal matchId={matchId} other={user} onClose={() => setDateOpen(false)} />}
     </SafeAreaView>
   );
 }

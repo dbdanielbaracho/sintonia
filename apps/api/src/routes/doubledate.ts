@@ -89,7 +89,7 @@ r.post('/invite/:code/accept', async (req, res) => {
     return (await c.query(`UPDATE dd_pairs SET friend_id=$2, status='active', accepted_at=now() WHERE id=$1 RETURNING *`, [p.id, meId])).rows[0];
   });
   emitTo(pair.owner_id, 'dd:pair', { pairId: pair.id });
-  notify(pair.owner_id, 'Double Date 👯', `${me.name} aceitou seu convite. Agora vocês formam uma dupla!`, { screen: 'double-date' });
+  notify(pair.owner_id, 'doubleDate', 'Double Date 👯', `${me.name} aceitou seu convite. Agora vocês formam uma dupla!`, '/double-date');
   res.json({ pairId: pair.id });
 });
 
@@ -179,7 +179,7 @@ r.post('/swipes', async (req, res) => {
   const profiles = await profilesOf(all, true);
   for (const id of all) {
     emitTo(id, 'dd:match', { matchId: result, members: all.filter((x) => x !== id).map((x) => profiles.get(x)) });
-    if (id !== meId) notify(id, 'Deu match no Double Date! 👯', 'Abra o chat em grupo e combinem o encontro.', { ddMatchId: result });
+    if (id !== meId) notify(id, 'doubleDate', 'Deu match no Double Date! 👯', 'Abra o chat em grupo e combinem o encontro.', `/double-date/chat/${result}`);
   }
   res.json({ matched: true, matchId: result, members: all.filter((x) => x !== meId).map((x) => profiles.get(x)) });
 });
@@ -247,7 +247,7 @@ r.post('/matches/:id/messages', async (req, res) => {
   const sender = await one('SELECT name FROM users WHERE id=$1', [me]);
   for (const id of m.all) {
     emitTo(id, 'dd:message', out);
-    if (id !== me) notify(id, `${sender.name} (Double Date)`, body ? body.slice(0, 120) : 'Enviou um GIF', { ddMatchId: m.id });
+    if (id !== me) notify(id, 'messages', `${sender.name} (Double Date)`, body ? body.slice(0, 120) : 'Enviou um GIF', `/double-date/chat/${m.id}`);
   }
   res.status(201).json(out);
 });

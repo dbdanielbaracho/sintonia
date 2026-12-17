@@ -8,6 +8,7 @@ import SwipeCard, { type SwipeAction, type SwipeCardHandle } from '../components
 import ProfileSheet from '../components/ProfileSheet';
 import { upsell } from '../components/Paywall';
 import { Icon } from '../components/Icon';
+import { shareMatchmaker } from './Matchmaker';
 
 interface Usage {
   plan: string; likesLeft: number | null; likesResetAt: string | null; superlikesLeft: number;
@@ -41,6 +42,12 @@ export default function Discover() {
   const pendingNote = useRef<string | undefined>(undefined);
 
   const flash = (m: string) => { setToast(m); setTimeout(() => setToast(''), 2800); };
+  // Matchmaker: avisa na hora quando um amigo recomenda alguém (o perfil entra no topo da pilha).
+  useEffect(() => {
+    const on = () => flash('💘 Um amigo recomendou alguém para você');
+    window.addEventListener('mm:recommendation', on);
+    return () => window.removeEventListener('mm:recommendation', on);
+  }, []);
   const refreshUsage = () => api<Usage>('/swipes/usage').then(setUsage).catch(() => {});
 
   const stackUrl = `/discover?limit=20&mode=${mode}`;
@@ -164,7 +171,11 @@ export default function Discover() {
       </div>
       {usage?.likesLeft != null && usage.likesLeft > 0 && usage.likesLeft <= 10 && <p className="muted center">{usage.likesLeft} curtidas restantes</p>}
       {toast && <div className="toast">{toast}</div>}
-      {info && <ProfileSheet profile={info} onClose={() => setInfo(null)} onBlocked={() => setDeck((d) => d.filter((x) => x.id !== info.id))} />}
+      {info && <ProfileSheet profile={info} onClose={() => setInfo(null)} onBlocked={() => setDeck((d) => d.filter((x) => x.id !== info.id))}
+        onAskFriends={isOn(catalog, 'matchmaker') ? async () => {
+          try { const r = await shareMatchmaker(info.id); if (r === 'copied') flash('Link do Matchmaker copiado. Mande para seus amigos!'); }
+          catch (e: any) { flash(e.message); }
+        } : undefined} />}
       {noteFor && (
         <div className="sheet-backdrop" onClick={() => setNoteFor(null)}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>

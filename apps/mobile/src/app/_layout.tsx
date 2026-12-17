@@ -32,6 +32,7 @@ function Gate() {
         <Stack.Screen name="double-date/index" />
         <Stack.Screen name="double-date/convite/[code]" />
         <Stack.Screen name="double-date/chat/[id]" />
+        <Stack.Screen name="matchmaker" />
         <Stack.Screen name="premium" options={{ presentation: 'modal' }} />
       </Stack>
       <MatchModal />

@@ -23,6 +23,9 @@ const LIMITS: [string, string, string?][] = [
   ['superBoostPeakEnd', 'Super Boost: fim do horário de pico', 'hora, 1–24'],
   ['musicSongsMax', 'Modo Música: máximo de músicas no perfil'],
   ['doubleDateFriends', 'Double Date: máximo de amigos (duplas) por pessoa'],
+  ['shareDateDaysAhead', 'Share My Date: planejar com até', 'dias de antecedência'],
+  ['matchmakerHours', 'Matchmaker: duração do link', 'horas'],
+  ['matchmakerMaxFriends', 'Matchmaker: máximo de amigos por sessão'],
 ];
 const lines = (v: string[]) => v.join('\n');
 const split = (v: string) => v.split('\n').map((x) => x.trim()).filter(Boolean);

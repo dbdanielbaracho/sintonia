@@ -85,6 +85,7 @@ const SwipeCard = forwardRef<SwipeCardHandle, Props>(({ profile, top, onSwipe, o
         <motion.div className="stamp stamp-nope" style={{ opacity: nopeOpacity }}>NÃO</motion.div>
         <motion.div className="stamp stamp-super" style={{ opacity: superOpacity }}>SUPER</motion.div>
         {profile.superlikedYou && <div className="super-ribbon">⭐ Te deu um Super Like</div>}
+        {!!profile.recommendedBy?.length && <div className="rec-ribbon" style={{ top: profile.superlikedYou ? 56 : 22 }}>💘 Recomendado por {profile.recommendedBy.slice(0, 2).join(' e ')}{profile.recommendedBy.length > 2 ? ` +${profile.recommendedBy.length - 2}` : ''}</div>}
         {profile.note && <div className="note-bubble">💬 “{profile.note}”</div>}
         <div className="card-info">
           <div className="card-title">
