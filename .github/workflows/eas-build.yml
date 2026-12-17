@@ -1,0 +1,42 @@
+# Gera os aplicativos Android e iPhone no EAS (Expo) a partir do GitHub.
+# Rodar: GitHub → Actions → "Gerar apps (EAS)" → Run workflow.
+# Precisa do segredo EXPO_TOKEN (Settings → Secrets and variables → Actions).
+name: Gerar apps (EAS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Plataforma'
+        type: choice
+        options: [android, ios, all]
+        default: android
+      profile:
+        description: 'Tipo (preview = arquivo para instalar e testar; production = para as lojas)'
+        type: choice
+        options: [preview, production]
+        default: preview
+
+jobs:
+  build:
+    name: Build ${{ inputs.platform }} (${{ inputs.profile }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Expo e EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Instalar dependências
+        run: npm ci
+      - name: Gerar no EAS
+        run: eas build --platform ${{ inputs.platform }} --profile ${{ inputs.profile }} --non-interactive --no-wait
