@@ -1,4 +1,4 @@
-// Teste do cadastro sem senha (igual ao Tinder): passo do e-mail e "Problemas para entrar?".
+// Teste do cadastro sem senha (igual ao Tinder): cadastro por e-mail, passo do e-mail e "Problemas para entrar?".
 // Rode com a API local em modo de teste de e-mail: EMAIL_DEV_LOG=true (os códigos voltam na resposta, só fora de produção).
 //   API_URL=http://localhost:4000 npx tsx src/e2e-email.ts
 const API = process.env.API_URL ?? 'http://localhost:4000';
@@ -42,8 +42,17 @@ async function main() {
   ok(reuse.status === 400, 'código não pode ser usado duas vezes');
 
   // "Problemas para entrar?"
-  const ghost = await call('/auth/email/start', { body: { email: `ninguem-${tag}@test.dev` } });
-  ok(ghost.status === 200 && !ghost.data.devCode, 'e-mail sem conta: mesma resposta, nenhum código');
+  // Cadastro só com e-mail: e-mail novo recebe código e a conta nasce ao confirmar
+  const novo = `cadastro-${tag}@test.dev`;
+  const ns = await call('/auth/email/start', { body: { email: novo } });
+  ok(ns.status === 200 && /^\d{6}$/.test(ns.data.devCode), 'e-mail novo recebe código de cadastro');
+  const nv = await call('/auth/email/verify', { body: { email: novo, code: ns.data.devCode } });
+  ok(nv.status === 201 && nv.data.isNew && nv.data.user?.email === novo && nv.data.user.emailVerified && !nv.data.user.missingSteps.includes('email'),
+    'conta criada pelo e-mail, já confirmado');
+  await wait(31_000);
+  const ns2 = await call('/auth/email/start', { body: { email: novo } });
+  const nv2 = await call('/auth/email/verify', { body: { email: novo, code: ns2.data.devCode } });
+  ok(nv2.status === 200 && !nv2.data.isNew && nv2.data.user?.id === nv.data.user.id, 'segunda vez entra na mesma conta');
   const ls = await call('/auth/email/start', { body: { email: mine } });
   ok(ls.status === 200 && /^\d{6}$/.test(ls.data.devCode), 'código de entrada enviado');
   const lv = await call('/auth/email/verify', { body: { email: mine, code: ls.data.devCode } });

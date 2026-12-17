@@ -69,22 +69,31 @@ r.post('/phone/verify', authLimiter, async (req, res) => {
   await session(u!.id, res, true);
 });
 
-// ---------- "Problemas para entrar?": código no e-mail (só para contas que já existem) ----------
+// ---------- E-mail + código de 6 dígitos: entra na conta ou cria uma nova, sem senha ----------
 r.post('/email/start', emailLimiter, async (req, res) => {
   const { email } = parse(z.object({ email: Email }), req.body);
   if (!config.email) throw new HttpError(503, 'Envio de e-mail ainda não configurado');
   const u = await one<{ id: string; name: string | null; banned: boolean }>('SELECT id, name, banned FROM users WHERE email=$1', [email]);
   let devCode: string | undefined;
-  // Mesma resposta exista ou não a conta, para não revelar quem está cadastrado.
-  if (u && !u.banned) devCode = await sendEmailCode(email, u.id, 'login', u.name);
+  // Mesma resposta para conta nova, existente ou suspensa, para não revelar quem está cadastrado.
+  if (!u?.banned) devCode = await sendEmailCode(email, u?.id ?? null, 'login', u?.name);
   res.json({ ok: true, ...(devCode ? { devCode } : {}) });
 });
 
 r.post('/email/verify', authLimiter, async (req, res) => {
   const { email, code } = parse(z.object({ email: Email, code: z.string().trim().regex(/^\d{6}$/, 'código de 6 dígitos') }), req.body);
-  const userId = await checkEmailCode(email, code, 'login');
-  await q('UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id=$1', [userId]);
-  await session(userId, res);
+  const owner = await checkEmailCode(email, code, 'login');
+  const existing = owner ? { id: owner } : await one<{ id: string }>('SELECT id FROM users WHERE email=$1', [email]);
+  if (existing) {
+    await q('UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id=$1', [existing.id]);
+    return session(existing.id, res);
+  }
+  const u = await one<{ id: string }>(
+    `INSERT INTO users(email, email_verified_at, is_admin) VALUES ($1, now(), $2)
+     ON CONFLICT (email) DO UPDATE SET email_verified_at = COALESCE(users.email_verified_at, now()) RETURNING id, (xmax = 0) AS created`,
+    [email, isAdminEmail(email)],
+  );
+  await session(u!.id, res, (u as any).created);
 });
 
 // ---------- E-mail e senha (só desenvolvimento/testes) ----------

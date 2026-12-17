@@ -1,4 +1,4 @@
-// Entrada no estilo Tinder: Apple (iPhone), Google ou número de celular.
+// Entrada no estilo Tinder: Apple (iPhone), Google, celular ou e-mail com código.
 // A conta nasce na hora; o perfil é preenchido no passo a passo (onboarding).
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -14,7 +14,7 @@ import PhoneVerify from '@/components/PhoneVerify';
 import EmailVerify from '@/components/EmailVerify';
 import { C, GRAD, s } from '@/lib/theme';
 
-type Mode = 'welcome' | 'phone' | 'email' | 'forgot' | 'trouble';
+type Mode = 'welcome' | 'phone' | 'email' | 'forgot' | 'trouble' | 'mail';
 interface AuthConfig { phone: boolean; google: { clientId: string } | null; apple: boolean; email: boolean; emailCode: boolean; passwordReset: boolean }
 const extra = (Constants.expoConfig?.extra ?? {}) as any;
 
@@ -108,6 +108,7 @@ export default function Auth() {
         )}
         {showGoogle && pill('logo-google', 'Continuar com Google', withGoogle)}
         {cfg?.phone && pill('chatbubble-ellipses', 'Continuar com número de celular', () => go('phone'))}
+        {cfg?.emailCode && pill('mail-outline', 'Continuar com e-mail', () => go('mail'))}
         {cfg?.email && pill('mail', 'E-mail e senha (ambiente de testes)', () => go('email'), 'transparent', '#fff')}
         {!!error && <Text style={{ color: '#fff', backgroundColor: 'rgba(0,0,0,.25)', padding: 8, borderRadius: 10, marginTop: 10 }}>{error}</Text>}
         {cfg?.emailCode && <Text style={{ color: '#fff', textAlign: 'center', textDecorationLine: 'underline', marginTop: 16, fontWeight: '600' }} onPress={() => go('trouble')}>Problemas para entrar?</Text>}
@@ -120,6 +121,8 @@ export default function Auth() {
         <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
           <Text style={[s.link, { textAlign: 'left', paddingHorizontal: 0 }]} onPress={() => go(mode === 'forgot' ? 'email' : 'welcome')}>← Voltar</Text>
           {mode === 'phone' && <PhoneVerify startPath="/auth/phone/start" verifyPath="/auth/phone/verify" onDone={acceptSession} />}
+          {mode === 'mail' && <EmailVerify startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
+            title="Qual é o seu e-mail?" hint="Vamos mandar um código de 6 dígitos. Se você já tem conta, entra nela; se não, criamos uma agora — sem senha." />}
           {mode === 'trouble' && <EmailVerify login startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
             title="Entrar com e-mail" hint="Digite o e-mail da sua conta. Vamos mandar um código para você entrar — sem senha." />}
           {(mode === 'email' || mode === 'forgot') && (

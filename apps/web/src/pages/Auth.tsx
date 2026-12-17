@@ -1,11 +1,11 @@
-// Entrada igual ao Tinder: Google, Apple ou número de celular — sem senha.
+// Entrada igual ao Tinder: Google, Apple, celular ou e-mail com código — sem senha.
 // "Problemas para entrar?" manda um código para o e-mail da conta. O perfil é preenchido depois (Onboarding).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../session';
 import { api } from '../api';
 
-type Mode = 'welcome' | 'phone' | 'code' | 'email' | 'forgot' | 'trouble';
+type Mode = 'welcome' | 'phone' | 'code' | 'email' | 'forgot' | 'trouble' | 'mail';
 export interface AuthConfig {
   phone: boolean; google: { clientId: string } | null; apple: boolean; email: boolean; emailCode: boolean; passwordReset: boolean;
 }
@@ -179,6 +179,7 @@ export default function Auth() {
           {legal}
           {cfg?.google && <GoogleButton clientId={cfg.google.clientId} onToken={onGoogle} />}
           {cfg?.phone && <button className="btn btn-white" onClick={() => go('phone')}>📱 Continuar com número de celular</button>}
+          {cfg?.emailCode && <button className="btn btn-white" onClick={() => go('mail')}>✉️ Continuar com e-mail</button>}
           {cfg?.email && <button className="btn btn-ghost-light" onClick={() => go('email')}>✉️ E-mail e senha (ambiente de testes)</button>}
           {error && <p className="error light">{error}</p>}
           {cfg?.emailCode && <button className="link light" onClick={() => go('trouble')}>Problemas para entrar?</button>}
@@ -190,6 +191,10 @@ export default function Auth() {
     <div className="auth">
       <button className="link back" onClick={() => go(mode === 'forgot' ? 'email' : 'welcome')}>← Voltar</button>
       {mode === 'phone' && <PhoneVerify startPath="/auth/phone/start" verifyPath="/auth/phone/verify" onDone={acceptSession} />}
+      {mode === 'mail' && (
+        <EmailVerify startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
+          title="Qual é o seu e-mail?" hint="Vamos mandar um código de 6 dígitos. Se você já tem conta, entra nela; se não, criamos uma agora — sem senha." />
+      )}
       {mode === 'trouble' && (
         <EmailVerify login startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
           title="Entrar com e-mail" hint="Digite o e-mail da sua conta. Vamos mandar um código para você entrar — sem senha." />
