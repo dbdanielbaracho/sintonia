@@ -4,6 +4,8 @@ import { currentPlan, PLAN_LABEL, RANK } from './plans.js';
 import { config } from './external.js';
 
 import { cfg } from './settings.js';
+import { signOf, signPublic } from './astro.js';
+import { enabled } from './plans.js';
 // Mínimo e máximo de fotos: painel admin (padrão 2 e 9, como no Tinder).
 export const MIN_PHOTOS = () => cfg().limits.minPhotos;
 export const MAX_PHOTOS = () => cfg().limits.maxPhotos;
@@ -29,7 +31,8 @@ export async function photosFor(userIds: string[]) {
   return map;
 }
 
-export function publicProfile(u: any, photos: { id: string; url: string }[] = [], distanceKm?: number | null) {
+// opts.matched: o Instagram só aparece para quem já deu match (como combinamos, para proteger a privacidade).
+export function publicProfile(u: any, photos: { id: string; url: string }[] = [], distanceKm?: number | null, opts: { matched?: boolean } = {}) {
   return {
     id: u.id,
     name: u.name,
@@ -46,6 +49,10 @@ export function publicProfile(u: any, photos: { id: string; url: string }[] = []
     heightCm: u.height_cm ?? null,
     anthem: u.anthem ?? null,
     verified: !!u.verified,
+    instagram: opts.matched && enabled('instagram') ? u.instagram ?? null : null,
+    songs: enabled('musicMode') ? u.songs ?? [] : [],
+    zodiac: enabled('astrologyMode') && u.astro_on ? signPublic(signOf(u.birthdate)) : null,
+    college: enabled('collegeMode') && u.college_verified_at ? u.college_name : null,
     photos,
     distanceKm: distanceKm == null ? null : Math.max(1, Math.round(distanceKm)),
     recentlyActive: u.last_active_at ? Date.now() - new Date(u.last_active_at).getTime() < 3600_000 * 24 : false,
@@ -84,7 +91,12 @@ export async function meProfile(userId: string) {
   const plan = currentPlan(u);
   const pendingVerification = !u.verified && !!(await one(`SELECT 1 FROM verifications WHERE user_id=$1 AND status='pending'`, [userId]));
   return {
-    ...publicProfile(u, photos),
+    ...publicProfile(u, photos, null, { matched: true }),
+    astroOn: !!u.astro_on,
+    mySign: signPublic(signOf(u.birthdate)),
+    collegeEmail: u.college_verified_at ? u.college_email : null,
+    superBoostUntil: u.superboost_until && new Date(u.superboost_until) > new Date() ? u.superboost_until : null,
+    superBoostCredits: u.superboost_credits,
     email: u.email,
     emailVerified: !!u.email_verified_at,
     birthdate: u.birthdate instanceof Date ? u.birthdate.toISOString().slice(0, 10) : u.birthdate ?? null,

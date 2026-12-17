@@ -7,6 +7,8 @@ import { emitTo, notify } from '../realtime.js';
 import { has, requireEnabled } from '../plans.js';
 import { cfg } from '../settings.js';
 import { isAllowedGif } from '../external.js';
+import { isOffensive } from '../offensive.js';
+import { enabled } from '../plans.js';
 
 const r = Router();
 const uid = (req: any) => (req as AuthedRequest).userId;
@@ -38,7 +40,7 @@ r.get('/', async (req, res) => {
     rows.map((r) => ({
       matchId: r.match_id,
       matchedAt: r.matched_at,
-      user: publicProfile(r, photos.get(r.id)),
+      user: publicProfile(r, photos.get(r.id), null, { matched: true }),
       lastMessage: r.last_at ? { body: r.last_body || '🎞️ GIF', mine: r.last_sender === me, createdAt: r.last_at } : null,
       unread: r.unread,
     })),
@@ -56,7 +58,7 @@ r.get('/:id/messages', async (req, res) => {
   const m = await loadMatch(String(req.params.id), uid(req));
   const before = typeof req.query.before === 'string' ? req.query.before : null;
   const rows = await q(
-    `SELECT id, sender_id, body, gif_url, created_at, read_at FROM messages
+    `SELECT id, sender_id, body, gif_url, created_at, read_at, flagged FROM messages
       WHERE match_id=$1 AND ($2::timestamptz IS NULL OR created_at < $2)
       ORDER BY created_at DESC LIMIT 50`,
     [m.id, before],
@@ -67,17 +69,25 @@ r.get('/:id/messages', async (req, res) => {
   const receipts = has(me, 'readReceipts');
   res.json({
     matchId: m.id,
-    user: publicProfile(other, (await photosFor([other.id])).get(other.id)),
+    user: publicProfile(other, (await photosFor([other.id])).get(other.id), null, { matched: true }),
     readReceipts: receipts,
     messages: rows.reverse().map((x) => serializeMsg(x, receipts || x.sender_id !== uid(req))),
   });
 });
 
 export function serializeMsg(m: any, showRead = true) {
-  return { id: m.id, matchId: m.match_id, senderId: m.sender_id, body: m.body, gifUrl: m.gif_url ?? null, createdAt: m.created_at, readAt: showRead ? m.read_at : null };
+  return { id: m.id, matchId: m.match_id, senderId: m.sender_id, body: m.body, gifUrl: m.gif_url ?? null, createdAt: m.created_at, readAt: showRead ? m.read_at : null, flagged: !!m.flagged };
 }
 
-export async function sendMessage(matchId: string, senderId: string, rawBody: unknown, rawGif?: unknown) {
+// "Tem certeza?": mensagem ofensiva só sai se a pessoa confirmar. Confirmada, vai marcada para quem recebe
+// ver "Isso te incomodou?" com o atalho para denunciar.
+export function checkAreYouSure(body: string, confirm: unknown) {
+  if (!enabled('areYouSure') || !isOffensive(body)) return false;
+  if (confirm !== true) throw new HttpError(422, 'Essa mensagem pode ser ofensiva. Tem certeza de que quer enviar?', 'are_you_sure');
+  return true;
+}
+
+export async function sendMessage(matchId: string, senderId: string, rawBody: unknown, rawGif?: unknown, confirm?: unknown) {
   const { body, gifUrl } = parse(
     z.object({ body: z.string().trim().max(5000).default(''), gifUrl: z.string().url().max(500).optional() })
       .refine((v) => v.body.length > 0 || v.gifUrl, 'mensagem vazia'),
@@ -87,9 +97,10 @@ export async function sendMessage(matchId: string, senderId: string, rawBody: un
   if (gifUrl) requireEnabled('gifs');
   if (body.length > cfg().limits.messageMaxChars) throw new HttpError(400, `A mensagem pode ter até ${cfg().limits.messageMaxChars} caracteres`);
   const m = await loadMatch(matchId, senderId);
+  const flagged = checkAreYouSure(body, confirm);
   const msg = await one(
-    'INSERT INTO messages(match_id, sender_id, body, gif_url) VALUES ($1,$2,$3,$4) RETURNING *',
-    [m.id, senderId, body, gifUrl ?? null],
+    'INSERT INTO messages(match_id, sender_id, body, gif_url, flagged) VALUES ($1,$2,$3,$4,$5) RETURNING *',
+    [m.id, senderId, body, gifUrl ?? null, flagged],
   );
   await q('UPDATE matches SET last_message_at = now() WHERE id=$1', [m.id]);
   const out = serializeMsg(msg);
@@ -101,7 +112,7 @@ export async function sendMessage(matchId: string, senderId: string, rawBody: un
 }
 
 r.post('/:id/messages', async (req, res) => {
-  res.status(201).json(await sendMessage(String(req.params.id), uid(req), req.body?.body, req.body?.gifUrl));
+  res.status(201).json(await sendMessage(String(req.params.id), uid(req), req.body?.body, req.body?.gifUrl, req.body?.confirm));
 });
 
 export async function markRead(matchId: string, userId: string) {

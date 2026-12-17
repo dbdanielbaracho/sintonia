@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, canUse, isOn, planFor, PLAN_NAME, type Profile } from '../api';
+import { api, canUse, isOn, planFor, PLAN_NAME, type Mode, type Profile } from '../api';
+import { ModeBar, ModeSetup } from '../components/Modes';
 import { useCatalog } from '../hooks/useCatalog';
 import { useSession } from '../session';
 import SwipeCard, { type SwipeAction, type SwipeCardHandle } from '../components/SwipeCard';
@@ -11,7 +12,9 @@ import { Icon } from '../components/Icon';
 interface Usage {
   plan: string; likesLeft: number | null; likesResetAt: string | null; superlikesLeft: number;
   boostsMonthlyLeft: number; boostCredits: number; boostUntil: string | null;
+  superBoostCredits: number; superBoostUntil: string | null; superBoostPeak: boolean; superBoostHours: { start: number; end: number };
 }
+const SETUP_CODES = ['music_setup', 'astro_setup', 'college_setup'];
 
 function Countdown({ until }: { until: string }) {
   const [now, setNow] = useState(Date.now());
@@ -31,22 +34,34 @@ export default function Discover() {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [noteFor, setNoteFor] = useState<Profile | null>(null);
   const [note, setNote] = useState('');
+  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('mode') as Mode) || 'for_you');
+  const [setup, setSetup] = useState(false);
+  const [boostSheet, setBoostSheet] = useState(false);
   const topRef = useRef<SwipeCardHandle>(null);
   const pendingNote = useRef<string | undefined>(undefined);
 
   const flash = (m: string) => { setToast(m); setTimeout(() => setToast(''), 2800); };
   const refreshUsage = () => api<Usage>('/swipes/usage').then(setUsage).catch(() => {});
 
+  const stackUrl = `/discover?limit=20&mode=${mode}`;
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true); setSetup(false); setDeck([]);
     try {
-      const [list, u] = await Promise.all([api<Profile[]>('/discover?limit=20'), api<Usage>('/swipes/usage')]);
+      const [list, u] = await Promise.all([api<Profile[]>(stackUrl), api<Usage>('/swipes/usage')]);
       setDeck(list);
       setUsage(u);
-    } catch (e: any) { flash(e.message); }
+    } catch (e: any) {
+      if (SETUP_CODES.includes(e.code)) setSetup(true);
+      else flash(e.message);
+    }
     finally { setLoading(false); }
-  }, []);
+  }, [stackUrl]);
   useEffect(() => { load(); }, [load]);
+  const changeMode = (m: Mode) => {
+    if (m === 'double_date') return nav('/double-date');
+    localStorage.setItem('mode', m);
+    setMode(m);
+  };
 
   const onSwipe = async (p: Profile, action: SwipeAction) => {
     setDeck((d) => d.filter((x) => x.id !== p.id));
@@ -61,7 +76,7 @@ export default function Discover() {
       setDeck((d) => [p, ...d]); // devolve a carta
       if (!upsell(e)) flash(e.message);
     }
-    if (deck.length <= 3) api<Profile[]>('/discover?limit=20').then((more) =>
+    if (deck.length <= 3) api<Profile[]>(stackUrl).then((more) =>
       setDeck((d) => [...d, ...more.filter((m) => !d.some((x) => x.id === m.id) && m.id !== p.id)])).catch(() => {});
   };
 
@@ -76,7 +91,14 @@ export default function Discover() {
     catch (e: any) { if (!upsell(e)) flash(e.message); }
   };
   const boost = async () => {
+    setBoostSheet(false);
     try { await api('/boost', { body: {} }); flash(`Boost ativado: você aparece primeiro por ${catalog?.limits.boostMinutes ?? 30} minutos ⚡`); refreshUsage(); }
+    catch (e: any) { if (!upsell(e)) flash(e.message); }
+  };
+  const superBoost = async () => {
+    setBoostSheet(false);
+    if (!usage?.superBoostCredits) return nav('/premium?pack=superboost');
+    try { await api('/superboost', { body: {} }); flash(`Super Boost ativado: muito mais gente vai te ver nas próximas ${catalog?.limits.superBoostHours ?? 3} horas 🚀`); refreshUsage(); }
     catch (e: any) { if (!upsell(e)) flash(e.message); }
   };
   const openNote = () => {
@@ -89,14 +111,25 @@ export default function Discover() {
   const visible = deck.slice(0, 2).reverse();
   const likesPlan = planFor(catalog, 'unlimitedLikes');
   const noteMax = catalog?.limits.noteMaxChars ?? 140;
-  const boostActive = usage?.boostUntil && new Date(usage.boostUntil) > new Date();
+  const superActive = !!usage?.superBoostUntil && new Date(usage.superBoostUntil) > new Date();
+  const boostActive = superActive || (usage?.boostUntil && new Date(usage.boostUntil) > new Date());
 
   return (
     <div className="discover">
+      <ModeBar mode={mode} onChange={changeMode} />
       {me?.passport && canUse(me, catalog, 'passport') && <div className="passport-bar">✈️ Passaporte: {me.passport.city} <button onClick={() => nav('/profile?tab=settings')}>Alterar</button></div>}
       <div className="deck">
+        {setup && <ModeSetup mode={mode} onReady={load} />}
         {loading && !deck.length && <div className="empty"><div className="radar" /><p>Procurando pessoas perto de você…</p></div>}
-        {!loading && !deck.length && (
+        {!loading && !setup && !deck.length && mode !== 'for_you' && (
+          <div className="empty">
+            <div className="radar" />
+            <h3>Ninguém por aqui ainda</h3>
+            <p className="muted">{mode === 'college' ? 'Ainda não tem mais gente da sua faculdade no Sintonia. Volte mais tarde!' : 'Volte mais tarde ou experimente o modo Para você.'}</p>
+            <button className="btn btn-outline" onClick={() => changeMode('for_you')}>Ir para Para você</button>
+          </div>
+        )}
+        {!loading && !setup && !deck.length && mode === 'for_you' && (
           <div className="empty">
             <div className="radar" />
             <h3>Acabaram os perfis por aqui</h3>
@@ -124,7 +157,7 @@ export default function Discover() {
           <Icon name="star" fill />{!!usage?.superlikesLeft && <b className="mini-badge">{usage.superlikesLeft}</b>}
         </button>}
         <button className="act act-like" disabled={!deck.length} onClick={() => guard('like')} aria-label="Curtir"><Icon name="heart" size={30} fill /></button>
-        {isOn(catalog, 'boost') && <button className={boostActive ? 'act act-sm act-boost on' : 'act act-sm act-boost'} onClick={boost} aria-label="Boost">
+        {isOn(catalog, 'boost') && <button className={boostActive ? 'act act-sm act-boost on' : 'act act-sm act-boost'} onClick={() => (isOn(catalog, 'superBoost') ? setBoostSheet(true) : boost())} aria-label="Boost">
           <Icon name="bolt" fill />{!!((usage?.boostsMonthlyLeft ?? 0) + (usage?.boostCredits ?? 0)) && <b className="mini-badge boost">{(usage?.boostsMonthlyLeft ?? 0) + (usage?.boostCredits ?? 0)}</b>}
         </button>}
         {isOn(catalog, 'messageBeforeMatch') && <button className="act act-sm act-note" disabled={!deck.length} onClick={openNote} aria-label="Mensagem antes do match"><Icon name="chat" /></button>}
@@ -144,6 +177,27 @@ export default function Discover() {
           </div>
         </div>
       )}
+      {boostSheet && (
+        <div className="sheet-backdrop" onClick={() => setBoostSheet(false)}>
+          <div className="dialog boost-sheet" onClick={(e) => e.stopPropagation()}>
+            <h3>Seja visto por mais gente</h3>
+            <button className="boost-option" disabled={!!boostActive} onClick={boost}>
+              <span className="boost-icon">⚡</span>
+              <div><b>Boost</b><small>Fique entre os primeiros perfis da sua região por {catalog?.limits.boostMinutes ?? 30} minutos.</small>
+                <small className="muted">{(usage?.boostsMonthlyLeft ?? 0) + (usage?.boostCredits ?? 0)} disponível(is)</small></div>
+            </button>
+            <button className="boost-option super" disabled={superActive || (!usage?.superBoostPeak && !!usage?.superBoostCredits)} onClick={superBoost}>
+              <span className="boost-icon">🚀</span>
+              <div><b>Super Boost</b><small>Muito mais visibilidade por {catalog?.limits.superBoostHours ?? 3} horas, no horário de pico, quando tem mais gente no app.</small>
+                <small className="muted">
+                  {superActive ? 'Ativo agora' : !usage?.superBoostCredits ? 'Comprar Super Boost' : usage.superBoostPeak ? `${usage.superBoostCredits} disponível(is) — ative agora` : `Disponível das ${usage.superBoostHours.start}h às ${usage.superBoostHours.end}h`}
+                </small></div>
+            </button>
+            <button className="link" onClick={() => setBoostSheet(false)}>Agora não</button>
+          </div>
+        </div>
+      )}
+      {superActive && <div className="banner">🚀 Super Boost ativo: seu perfil está em destaque.</div>}
       {!me?.discoverable && <div className="banner">Seu perfil está oculto. Ative em Perfil → "Aparecer na descoberta".</div>}
       {me?.incognito && <div className="banner">🕶️ Modo Incógnito: só quem você curtir vai te ver.</div>}
     </div>

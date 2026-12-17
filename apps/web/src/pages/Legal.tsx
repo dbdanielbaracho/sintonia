@@ -61,6 +61,8 @@ export function Privacy() {
         <li><b>Cadastro:</b> número de celular (confirmado por SMS), e-mail (confirmado por código), nome, data de nascimento e gênero. Se entrar com Google ou Apple, recebemos dessas contas apenas o identificador, o nome e o e-mail.</li>
         <li><b>Perfil:</b> fotos, bio, profissão, escola, cidade, interesses, perguntas e respostas, informações de estilo de vida, altura, música preferida e preferências de busca.</li>
         <li><b>Verificação do perfil:</b> se você pedir o selo de verificado, a selfie enviada é comparada com suas fotos (podemos usar o serviço de reconhecimento facial da Amazon Web Services) e fica guardada de forma privada, só para essa análise.</li>
+        <li><b>Modos e extras do perfil (opcionais):</b> seu @ do Instagram (só aparece para quem deu match com você), as músicas que você escolhe para o Modo Música, o signo (calculado pela sua data de nascimento, só aparece se você ativar o Modo Astrologia) e, no Modo Universitário, o e-mail da faculdade — usado só para confirmar onde você estuda; no perfil aparece apenas o nome da faculdade.</li>
+        <li><b>Mensagens:</b> para evitar assédio, o texto das mensagens é analisado automaticamente na hora do envio; se parecer ofensivo, pedimos confirmação ("Tem certeza?") e quem recebe pode denunciar com um toque. Também vale para o chat em grupo do Double Date.</li>
         <li><b>Contatos bloqueados:</b> se você usar "bloquear contatos", seu celular transforma cada número em um código irreversível (hash) antes de enviar; não recebemos nem guardamos os números.</li>
         <li><b>Localização aproximada:</b> usada para mostrar pessoas próximas. Outras pessoas veem só a distância arredondada, nunca sua posição.</li>
         <li><b>Uso:</b> curtidas, matches, mensagens, denúncias, bloqueios e data do último acesso.</li>
@@ -95,7 +97,7 @@ export function DataDeletion() {
         <li>Vá em <b>Perfil → Configurações</b>.</li>
         <li>No fim da página, toque em <b>Excluir conta</b>, digite <b>EXCLUIR</b> e confirme.</li>
       </ol>
-      <p>Na hora, apagamos seu perfil, fotos, selfies de verificação, curtidas, matches, mensagens e contatos bloqueados. Se você tiver assinatura, cancele antes em Configurações → Gerenciar assinatura.</p>
+      <p>Na hora, apagamos seu perfil, fotos, selfies de verificação, curtidas, matches, mensagens (inclusive do Double Date), duplas e contatos bloqueados. Se você tiver assinatura, cancele antes em Configurações → Gerenciar assinatura.</p>
       <h3>Sem acesso à conta</h3>
       <p>Escreva para <a href={`mailto:${LEGAL.email}?subject=Excluir%20minha%20conta%20do%20Sintonia`}>{LEGAL.email}</a> com o assunto "Excluir minha conta", informando o celular ou e-mail da conta. Confirmamos que é você e apagamos tudo em até 15 dias.</p>
       <p className="muted">Guardamos apenas o que a lei obriga, como registros de acesso por 6 meses (Marco Civil da Internet).</p>

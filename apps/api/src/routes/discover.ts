@@ -6,6 +6,7 @@ import { HttpError, parse, ageFrom, type AuthedRequest } from '../lib.js';
 import { DISTANCE_SQL, photosFor, publicProfile, isBlockedEitherWay } from '../profiles.js';
 import { emitTo, notify } from '../realtime.js';
 import { cfg } from '../settings.js';
+import { signOf, signPublic, compatibility } from '../astro.js';
 import {
   has, requireFeature, requireEnabled, currentPlan, FREE_LIKES, SUPERLIKES_PER_WEEK, BOOSTS_PER_MONTH, TOP_PICKS_PER_DAY,
 } from '../plans.js';
@@ -47,27 +48,89 @@ async function loadMe(id: string) {
 }
 
 // ---------- Pilha de perfis ----------
+// Modos (como no Tinder): "Para você" (padrão), Música, Astrologia e Universitário.
+const MODES = ['for_you', 'music', 'astrology', 'college'] as const;
+type Mode = (typeof MODES)[number];
+const songKey = (s: any) => (s.appleId ? `id:${s.appleId}` : `t:${String(s.title).toLowerCase()}|${String(s.artist).toLowerCase()}`);
+
 r.get('/discover', async (req, res) => {
   const me = await loadMe(uid(req));
   const limit = Math.min(Number(req.query.limit) || 20, 50);
+  const mode = (MODES as readonly string[]).includes(String(req.query.mode)) ? (String(req.query.mode) as Mode) : 'for_you';
+  const params: unknown[] = candidateParams(me);
+  let where = 'AND NOT EXISTS (SELECT 1 FROM swipes s WHERE s.swiper_id = $1 AND s.swiped_id = u.id)';
+  let distance = 'WHERE c.distance_km <= $9';
+  let fetch = limit;
+  if (mode === 'music') {
+    requireEnabled('musicMode');
+    if (!(me.songs ?? []).length) throw new HttpError(409, 'Escolha suas músicas para entrar no Modo Música.', 'music_setup');
+    where += ' AND jsonb_array_length(u.songs) > 0';
+    fetch = 200;
+  } else if (mode === 'astrology') {
+    requireEnabled('astrologyMode');
+    if (!me.astro_on) throw new HttpError(409, 'Ative o Modo Astrologia para ver a compatibilidade dos signos.', 'astro_setup');
+    where += ' AND u.astro_on';
+    fetch = 200;
+  } else if (mode === 'college') {
+    requireEnabled('collegeMode');
+    if (!me.college_verified_at) throw new HttpError(409, 'Confirme o e-mail da sua faculdade para entrar no Modo Universitário.', 'college_setup');
+    params.push(me.college_domain);
+    where += ` AND u.college_verified_at IS NOT NULL AND u.college_domain = $${params.length}`;
+    distance = 'WHERE $9::int >= 0'; // no Modo Universitário vale a faculdade, não a distância
+  }
   const rows = await q(
-    `WITH c AS (${candidateSql('AND NOT EXISTS (SELECT 1 FROM swipes s WHERE s.swiper_id = $1 AND s.swiped_id = u.id)')})
+    `WITH c AS (${candidateSql(where)})
      SELECT c.*, th.action AS their_action, th.priority AS their_priority, th.note AS their_note
        FROM c LEFT JOIN swipes th ON th.swiper_id = c.id AND th.swiped_id = $1
-      WHERE c.distance_km <= $9
-      ORDER BY (c.boost_until IS NOT NULL AND c.boost_until > now()) DESC,
+      ${distance}
+      ORDER BY (c.superboost_until IS NOT NULL AND c.superboost_until > now()) DESC,
+               (c.boost_until IS NOT NULL AND c.boost_until > now()) DESC,
                (th.action = 'superlike') DESC NULLS LAST,
                (th.priority) DESC NULLS LAST,
                random()
-      LIMIT ${limit}`,
-    candidateParams(me),
+      LIMIT ${fetch}`,
+    params,
   );
-  const photos = await photosFor(rows.map((r) => r.id));
-  res.json(rows.map((u) => ({
+  const boosted = (u: any) => (u.superboost_until && new Date(u.superboost_until) > new Date() ? 2 : 0) + (u.boost_until && new Date(u.boost_until) > new Date() ? 1 : 0);
+  let cards = rows.map((u) => ({ u, extra: {} as Record<string, unknown>, score: 0 }));
+  if (mode === 'music') {
+    const mine = new Set((me.songs ?? []).map(songKey));
+    const myArtists = new Set((me.songs ?? []).map((s: any) => String(s.artist).toLowerCase()).filter(Boolean));
+    cards = cards.map((c) => {
+      const songs = (c.u.songs ?? []) as any[];
+      const sharedSongs = songs.filter((s) => mine.has(songKey(s)));
+      const sharedArtists = [...new Set(songs.map((s) => s.artist).filter((a) => a && myArtists.has(String(a).toLowerCase())))];
+      return { ...c, extra: { sharedSongs: sharedSongs.slice(0, 5), sharedArtists: sharedArtists.slice(0, 5) }, score: sharedSongs.length * 3 + sharedArtists.length };
+    });
+  } else if (mode === 'astrology') {
+    const mySign = signOf(me.birthdate);
+    cards = cards.map((c) => {
+      const compat = compatibility(mySign, signOf(c.u.birthdate)) ?? 0;
+      return { ...c, extra: { compatibility: compat }, score: compat };
+    });
+  }
+  if (mode === 'music' || mode === 'astrology')
+    cards = cards.sort((a, b) => boosted(b.u) - boosted(a.u) || b.score - a.score).slice(0, limit);
+  const photos = await photosFor(cards.map((c) => c.u.id));
+  res.json(cards.map(({ u, extra }) => ({
     ...publicProfile(u, photos.get(u.id), u.distance_km),
+    ...extra,
     superlikedYou: u.their_action === 'superlike',
     note: u.their_action && u.their_action !== 'pass' ? u.their_note : null,
   })));
+});
+
+// Os modos disponíveis e se a pessoa já está pronta para cada um.
+r.get('/modes', async (req, res) => {
+  const me = await one('SELECT * FROM users WHERE id=$1', [uid(req)]);
+  const pair = await one(`SELECT count(*)::int n FROM dd_pairs WHERE status='active' AND $1 IN (owner_id, friend_id)`, [me.id]);
+  res.json([
+    { id: 'for_you', label: 'Para você', enabled: true, ready: true },
+    { id: 'double_date', label: 'Double Date', enabled: cfg().enabled.doubleDate, ready: (pair?.n ?? 0) > 0 },
+    { id: 'music', label: 'Música', enabled: cfg().enabled.musicMode, ready: (me.songs ?? []).length > 0 },
+    { id: 'astrology', label: 'Astrologia', enabled: cfg().enabled.astrologyMode, ready: !!me.astro_on, sign: signPublic(signOf(me.birthdate)) },
+    { id: 'college', label: 'Universitário', enabled: cfg().enabled.collegeMode, ready: !!me.college_verified_at, college: me.college_name },
+  ].filter((m) => m.enabled));
 });
 
 // ---------- Cotas ----------
@@ -91,6 +154,10 @@ async function usage(me: any) {
     boostsMonthlyLeft: Math.max(0, BOOSTS_PER_MONTH(me) - row.boosts),
     boostCredits: me.boost_credits as number,
     boostUntil: me.boost_until && new Date(me.boost_until) > new Date() ? me.boost_until : null,
+    superBoostCredits: me.superboost_credits as number,
+    superBoostUntil: me.superboost_until && new Date(me.superboost_until) > new Date() ? me.superboost_until : null,
+    superBoostPeak: peakNow(),
+    superBoostHours: { start: cfg().limits.superBoostPeakStart, end: cfg().limits.superBoostPeakEnd },
   };
 }
 
@@ -160,7 +227,7 @@ r.post('/swipes', async (req, res) => {
   if (result.matched) {
     const photos = await photosFor([meId, targetId]);
     const full = await q('SELECT * FROM users WHERE id = ANY($1)', [[meId, targetId]]);
-    const p = (id: string) => publicProfile(full.find((x) => x.id === id), photos.get(id));
+    const p = (id: string) => publicProfile(full.find((x) => x.id === id), photos.get(id), null, { matched: true });
     emitTo(targetId, 'match:new', { matchId: result.matchId, user: p(meId) });
     emitTo(meId, 'match:new', { matchId: result.matchId, user: p(targetId) });
     notify(targetId, 'Deu match! 🎉', `Você e ${me.name} se curtiram.`, { matchId: result.matchId });
@@ -266,6 +333,29 @@ r.post('/boost', async (req, res) => {
     return (await c.query(`UPDATE users SET boost_until = now() + make_interval(mins => $2) WHERE id=$1 RETURNING boost_until`, [me.id, cfg().limits.boostMinutes])).rows[0];
   });
   res.json({ boostUntil: row.boost_until });
+});
+
+// ---------- Super Boost: bem mais destaque, por algumas horas, só no horário de pico ----------
+// Horário de pico no fuso de São Paulo (o público do Sintonia); definido no painel admin.
+export function peakNow(now = new Date()) {
+  const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).format(now));
+  const L = cfg().limits;
+  return h >= L.superBoostPeakStart && h < L.superBoostPeakEnd;
+}
+
+r.post('/superboost', async (req, res) => {
+  requireEnabled('superBoost');
+  const me = await one('SELECT * FROM users WHERE id=$1', [uid(req)]);
+  if (me.superboost_until && new Date(me.superboost_until) > new Date()) throw new HttpError(409, 'Seu Super Boost já está ativo');
+  const L = cfg().limits;
+  if (!peakNow()) throw new HttpError(409, `O Super Boost só funciona no horário de pico, das ${L.superBoostPeakStart}h às ${L.superBoostPeakEnd}h, quando tem mais gente no app.`, 'not_peak');
+  if (me.superboost_credits < 1) throw new HttpError(402, 'Você não tem Super Boosts. Compre um na loja.', 'out_of_superboosts');
+  const row = await tx(async (c) => {
+    await c.query('UPDATE users SET superboost_credits = superboost_credits - 1 WHERE id=$1', [me.id]);
+    await c.query(`INSERT INTO boosts(user_id, source) VALUES ($1,'superboost')`, [me.id]);
+    return (await c.query(`UPDATE users SET superboost_until = now() + make_interval(hours => $2) WHERE id=$1 RETURNING superboost_until`, [me.id, L.superBoostHours])).rows[0];
+  });
+  res.json({ superBoostUntil: row.superboost_until });
 });
 
 export default r;

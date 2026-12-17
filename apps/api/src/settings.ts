@@ -26,6 +26,13 @@ export const FEATURES = {
   gifs: { label: 'GIFs no chat', paid: false },
   anthem: { label: 'Meu hino', paid: false },
   contactsBlock: { label: 'Bloquear contatos da agenda', paid: false },
+  superBoost: { label: 'Super Boost', paid: false },
+  instagram: { label: 'Instagram no perfil', paid: false },
+  areYouSure: { label: 'Aviso "Tem certeza?" no chat', paid: false },
+  doubleDate: { label: 'Double Date', paid: false },
+  musicMode: { label: 'Modo Música', paid: false },
+  astrologyMode: { label: 'Modo Astrologia', paid: false },
+  collegeMode: { label: 'Modo Universitário', paid: false },
 } as const;
 export type FeatureKey = keyof typeof FEATURES;
 type PaidKey = { [K in FeatureKey]: (typeof FEATURES)[K]['paid'] extends true ? K : never }[FeatureKey];
@@ -49,7 +56,15 @@ export const ConfigSchema = z.object({
     messageMaxChars: z.number().int().min(100).max(5000),
     maxDistanceKm: z.number().int().min(10).max(500),
     verifyAutoApprove: z.number().int().min(70).max(100),
-  }).refine((l) => l.minPhotos <= l.maxPhotos, { message: 'o mínimo de fotos não pode passar do máximo', path: ['minPhotos'] }),
+    superBoostHours: z.number().int().min(1).max(12),
+    superBoostPeakStart: z.number().int().min(0).max(23),
+    superBoostPeakEnd: z.number().int().min(1).max(24),
+    musicSongsMax: z.number().int().min(3).max(50),
+    doubleDateFriends: z.number().int().min(1).max(10),
+  }).refine((l) => l.minPhotos <= l.maxPhotos, { message: 'o mínimo de fotos não pode passar do máximo', path: ['minPhotos'] })
+    .refine((l) => l.superBoostPeakStart < l.superBoostPeakEnd, { message: 'o horário de pico precisa começar antes de terminar', path: ['superBoostPeakStart'] }),
+  // Modo Universitário: domínios de e-mail aceitos além dos reconhecidos automaticamente (*.edu, *.edu.br, universidades públicas…)
+  college: z.object({ extraDomains: z.array(z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, 'domínio inválido, ex.: faculdade.com.br')).max(200) }),
   // Preço por faixa de idade e por país (como o Tinder): percentual sobre o preço base. 100 = preço base.
   pricing: z.object({
     ageTiers: z.array(z.object({ minAge: z.number().int().min(18).max(99), percent: z.number().int().min(20).max(500) })).min(1).max(10),
@@ -84,7 +99,9 @@ export const DEFAULT_CONFIG: Config = {
     boostMinutes: 30, topPicksPerDay: 10, noteMaxChars: 140,
     minPhotos: 2, maxPhotos: 9, bioMaxChars: 500, messageMaxChars: 2000,
     maxDistanceKm: 160, verifyAutoApprove: 90,
+    superBoostHours: 3, superBoostPeakStart: 18, superBoostPeakEnd: 23, musicSongsMax: 20, doubleDateFriends: 3,
   },
+  college: { extraDomains: [] },
   pricing: { ageTiers: [{ minAge: 18, percent: 100 }], countries: [], defaultCountry: 'BR' },
   promo: { percent: 0, until: null, label: '' },
   planFeatures: {

@@ -48,10 +48,12 @@ export const PRICES: Record<Exclude<Plan, 'free'>, Record<1 | 6 | 12, number>> =
 };
 // Compras avulsas (pagamento único)
 export const PACKS = {
-  boost_1: { label: '1 Boost', priceCents: 1990, boosts: 1, superlikes: 0 },
-  boost_5: { label: '5 Boosts', priceCents: 7990, boosts: 5, superlikes: 0 },
-  superlike_5: { label: '5 Super Likes', priceCents: 1990, boosts: 0, superlikes: 5 },
-  superlike_25: { label: '25 Super Likes', priceCents: 6990, boosts: 0, superlikes: 25 },
+  boost_1: { label: '1 Boost', priceCents: 1990, boosts: 1, superlikes: 0, superboosts: 0 },
+  boost_5: { label: '5 Boosts', priceCents: 7990, boosts: 5, superlikes: 0, superboosts: 0 },
+  superlike_5: { label: '5 Super Likes', priceCents: 1990, boosts: 0, superlikes: 5, superboosts: 0 },
+  superlike_25: { label: '25 Super Likes', priceCents: 6990, boosts: 0, superlikes: 25, superboosts: 0 },
+  superboost_1: { label: '1 Super Boost', priceCents: 4990, boosts: 0, superlikes: 0, superboosts: 1 },
+  superboost_3: { label: '3 Super Boosts', priceCents: 11990, boosts: 0, superlikes: 0, superboosts: 3 },
 } as const;
 export type PackId = keyof typeof PACKS;
 

@@ -18,6 +18,11 @@ const LIMITS: [string, string, string?][] = [
   ['messageMaxChars', 'Tamanho da mensagem no chat', 'caracteres'],
   ['maxDistanceKm', 'Distância máxima de busca', 'km'],
   ['verifyAutoApprove', 'Semelhança para aprovar selfie automaticamente', '%'],
+  ['superBoostHours', 'Duração do Super Boost', 'horas'],
+  ['superBoostPeakStart', 'Super Boost: início do horário de pico', 'hora, 0–23, horário de Brasília'],
+  ['superBoostPeakEnd', 'Super Boost: fim do horário de pico', 'hora, 1–24'],
+  ['musicSongsMax', 'Modo Música: máximo de músicas no perfil'],
+  ['doubleDateFriends', 'Double Date: máximo de amigos (duplas) por pessoa'],
 ];
 const lines = (v: string[]) => v.join('\n');
 const split = (v: string) => v.split('\n').map((x) => x.trim()).filter(Boolean);
@@ -133,6 +138,10 @@ export default function AdminConfig() {
           </label>
         ))}
       </div>
+
+      <h3 className="section">Modo Universitário: domínios extras</h3>
+      <p className="muted small">Já são aceitos automaticamente: e-mails .edu e .edu.br, universidades públicas (USP, Unicamp, federais…) e as principais particulares. Adicione aqui outros domínios de faculdades, um por linha (ex.: faculdade.com.br).</p>
+      <textarea rows={4} value={lines(c.college?.extraDomains ?? [])} onChange={(e) => set('college.extraDomains', e.target.value.split('\n'))} onBlur={(e) => set('college.extraDomains', split(e.target.value.toLowerCase()))} />
 
       <h3 className="section">Perfil: perguntas, interesses e "Mais sobre mim"</h3>
       <div className="cfg-grid">

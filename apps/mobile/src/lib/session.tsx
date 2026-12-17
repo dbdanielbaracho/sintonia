@@ -45,8 +45,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const reloadMe = useCallback(async () => {
     try { setMe(await api<Me>('/me')); } catch { setMe(null); }
   }, []);
+  // Não lidas: conversas normais + chats em grupo do Double Date.
   const refreshUnread = useCallback(() => {
-    api<{ unread: number }[]>('/matches').then((l) => setUnread(l.reduce((s, m) => s + m.unread, 0))).catch(() => {});
+    Promise.all([
+      api<{ unread: number }[]>('/matches').catch(() => [] as { unread: number }[]),
+      api<{ unread: number }[]>('/dd/matches').catch(() => [] as { unread: number }[]),
+    ]).then(([a, b]) => setUnread([...a, ...b].reduce((s, m) => s + m.unread, 0)));
   }, []);
 
   useEffect(() => {
@@ -64,6 +68,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       s.on('connect_error', () => { api('/me').catch(() => {}); });
       s.on('match:new', (p: MatchPopup) => { setMatchPopup(p); refreshUnread(); });
       s.on('message:new', () => refreshUnread());
+      s.on('dd:message', () => refreshUnread());
+      s.on('dd:match', () => refreshUnread());
       s.on('account:banned', () => { tokens.clear(); setMe(null); });
       // Videochamada: roda no site (WebRTC). No app, "Atender" encerra o toque e liga de volta pelo navegador.
       s.on('call:invite', (p: { matchId: string; fromName?: string }) => {

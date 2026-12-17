@@ -10,6 +10,7 @@ import { useCatalog } from '../lib/useCatalog';
 import { api, media, uploadPhoto, upgradePlanFor, GENDER_LABEL, GOALS, PLAN_NAME, goalLabel, type Gender, type Me, type Profile } from '../lib/api';
 import { useSession } from '../lib/session';
 import { C, GRAD, s } from '../lib/theme';
+import { ProfileModeInfo } from './Modes';
 
 export function Btn({ title, onPress, variant = 'primary', disabled, style }: {
   title: string; onPress: () => void; variant?: 'primary' | 'outline' | 'gold' | 'danger'; disabled?: boolean; style?: ViewStyle;
@@ -177,6 +178,7 @@ export function ProfileModal({ profile, onClose, onBlocked, children }: { profil
           {!!goalLabel(profile.relationshipGoal) && <><Text style={s.h4}>Procurando</Text><Text>{goalLabel(profile.relationshipGoal)!.emoji} {goalLabel(profile.relationshipGoal)!.label}</Text></>}
           {!!profile.job && <Text style={{ marginTop: 8 }}>💼 {profile.job}</Text>}
           {!!profile.school && <Text style={{ marginTop: 4 }}>🎓 {profile.school}</Text>}
+          <ProfileModeInfo p={profile} />
           {!!profile.bio && <Text style={{ marginTop: 12, fontSize: 16, lineHeight: 22 }}>{profile.bio}</Text>}
           {!!profile.interests.length && (<><Text style={s.h4}>Interesses</Text><View style={s.chips}>{profile.interests.map((i) => <Chip key={i} label={i} />)}</View></>)}
           {!!profile.note && <Text style={{ marginTop: 12, backgroundColor: C.soft, padding: 12, borderRadius: 14 }}>💬 “{profile.note}”</Text>}

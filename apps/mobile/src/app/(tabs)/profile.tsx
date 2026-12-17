@@ -8,6 +8,9 @@ import EmailVerify from '@/components/EmailVerify';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BlockContacts, ExtrasEditor, PassportPicker, VerifyButton, extrasFrom, type Extras } from '@/components/ProfileExtras';
 import { useSession } from '@/lib/session';
+import { useCatalog } from '@/lib/useCatalog';
+import { isOn } from '@/lib/api';
+import { SongsEditor } from '@/components/Modes';
 import { Btn, PhotoGrid, ProfileForm, ProfileModal, VerifiedBadge, confirmAsync, draftFrom, getLocation, notifyMsg, upsell, type Draft } from '@/components/ui';
 import { C, s } from '@/lib/theme';
 
@@ -36,6 +39,10 @@ export default function ProfileTab() {
   const [blocked, setBlocked] = useState<Profile[]>([]);
   const [pwd, setPwd] = useState('');
   const [emailEdit, setEmailEdit] = useState(false);
+  const [collegeEdit, setCollegeEdit] = useState(false);
+  const [instagram, setInstagram] = useState(me?.instagram ?? '');
+  const [songs, setSongs] = useState(me?.songs ?? []);
+  const catalog = useCatalog();
 
   useEffect(() => { if (tab === 'settings') api<Profile[]>('/blocks').then(setBlocked).catch(() => {}); }, [tab]);
   if (!me) return null;
@@ -74,7 +81,16 @@ export default function ProfileTab() {
           <PhotoGrid />
           <ProfileForm draft={draft} onChange={setDraft} />
           <ExtrasEditor value={extras} onChange={setExtras} />
-          <Btn title="Salvar perfil" onPress={() => save({ ...draft, ...extras, prompts: extras.prompts.filter((p) => p.a.trim()) })} />
+          {isOn(catalog, 'musicMode') && <SongsEditor value={songs} onChange={setSongs} max={catalog?.limits.musicSongsMax ?? 20} />}
+          {isOn(catalog, 'instagram') && <>
+            <Text style={s.label}>Instagram <Text style={s.muted}>(só quem deu match vê)</Text></Text>
+            <TextInput style={s.input} placeholder="@seuinstagram" placeholderTextColor={C.muted} autoCapitalize="none" autoCorrect={false} maxLength={60} value={instagram} onChangeText={setInstagram} />
+          </>}
+          <Btn title="Salvar perfil" onPress={() => save({
+            ...draft, ...extras, prompts: extras.prompts.filter((p) => p.a.trim()),
+            ...(isOn(catalog, 'instagram') ? { instagram: instagram.trim() || null } : {}),
+            ...(isOn(catalog, 'musicMode') ? { songs } : {}),
+          })} />
         </>
       ) : (
         <>
@@ -91,6 +107,21 @@ export default function ProfileTab() {
           <Btn title={`Atualizar localização${me.city ? ` (${me.city})` : ''}`} variant="outline" onPress={async () => {
             try { setMe(await api<Me>('/me/location', { method: 'PUT', body: await getLocation() })); notifyMsg('Localização atualizada ✓'); } catch (e: any) { notifyMsg(e.message); }
           }} />
+
+          {(isOn(catalog, 'doubleDate') || isOn(catalog, 'astrologyMode') || isOn(catalog, 'collegeMode')) && <Text style={s.h4}>Modos</Text>}
+          {isOn(catalog, 'doubleDate') && <Btn title="👯 Double Date: minhas duplas" variant="outline" onPress={() => router.push('/double-date')} />}
+          {isOn(catalog, 'astrologyMode') && (
+            <View style={[s.row, { justifyContent: 'space-between', paddingVertical: 8 }]}>
+              <View style={{ flex: 1 }}><Text style={{ fontSize: 15 }}>✨ Modo Astrologia</Text><Text style={[s.muted, { fontSize: 12 }]}>Mostra seu signo{me.mySign ? ` (${me.mySign.emoji} ${me.mySign.label})` : ''} e a compatibilidade</Text></View>
+              <Switch value={me.astroOn} trackColor={{ true: C.g2 }} onValueChange={(v) => save({ astroOn: v })} />
+            </View>
+          )}
+          {isOn(catalog, 'collegeMode') && (me.college ? (
+            <View style={[s.row, { justifyContent: 'space-between', paddingVertical: 8 }]}>
+              <Text style={{ flex: 1 }}>🎓 Modo Universitário: {me.college}</Text>
+              <Text style={{ color: C.nope, fontWeight: '600' }} onPress={async () => { try { setMe(await api<Me>('/me/college', { method: 'DELETE' })); } catch (e: any) { notifyMsg(e.message); } }}>Remover</Text>
+            </View>
+          ) : <Btn title="🎓 Confirmar e-mail da faculdade" variant="outline" onPress={() => setCollegeEdit(true)} />)}
 
           <Text style={s.h4}>Privacidade</Text>
           <View style={[s.row, { justifyContent: 'space-between', paddingVertical: 8 }]}>
@@ -135,6 +166,13 @@ export default function ProfileTab() {
           <Text style={[s.link, { textAlign: 'left', paddingHorizontal: 0 }]} onPress={() => setEmailEdit(false)}>← Voltar</Text>
           <EmailVerify title="Seu e-mail" hint="Vamos mandar um código para confirmar. É por ele que você entra num aparelho novo."
             startPath="/me/email/start" verifyPath="/me/email/verify" onDone={(m: Me) => { setMe(m); setEmailEdit(false); notifyMsg('E-mail confirmado ✓'); }} />
+        </SafeAreaView>
+      </Modal>
+      <Modal visible={collegeEdit} animationType="slide" onRequestClose={() => setCollegeEdit(false)}>
+        <SafeAreaView style={[s.screen, s.pad]}>
+          <Text style={[s.link, { textAlign: 'left', paddingHorizontal: 0 }]} onPress={() => setCollegeEdit(false)}>← Voltar</Text>
+          <EmailVerify title="E-mail da faculdade" hint="Para o Modo Universitário. Use o e-mail da faculdade (ex.: voce@usp.br). Ele não aparece no perfil — só o nome da faculdade."
+            startPath="/me/college/start" verifyPath="/me/college/verify" onDone={(m: Me) => { setMe(m); setCollegeEdit(false); notifyMsg('Faculdade confirmada ✓'); }} />
         </SafeAreaView>
       </Modal>
       {preview && <ProfileModal profile={me} onClose={() => setPreview(false)} />}

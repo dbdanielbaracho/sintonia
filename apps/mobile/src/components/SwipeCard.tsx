@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { media, goalLabel, type Profile } from '../lib/api';
 import { C } from '../lib/theme';
 import { VerifiedBadge } from './ui';
+import { ModeHighlight } from './Modes';
 
 export type SwipeAction = 'like' | 'pass' | 'superlike';
 export interface SwipeCardHandle { fling: (a: SwipeAction) => void }
@@ -71,6 +72,7 @@ const SwipeCard = forwardRef<SwipeCardHandle, { profile: Profile; top: boolean; 
             </View>
             <Pressable onPress={onInfo} hitSlop={10}><Ionicons name="information-circle" size={30} color="#fff" /></Pressable>
           </View>
+          <ModeHighlight p={profile} />
           {profile.recentlyActive && <Text style={st.line}><Text style={{ color: C.like }}>●</Text> Ativo recentemente</Text>}
           {photo === 0 && !!goalLabel(profile.relationshipGoal) && <Text style={[st.line, { backgroundColor: 'rgba(255,255,255,.2)', alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 99, overflow: 'hidden' }]}>{goalLabel(profile.relationshipGoal)!.emoji} {goalLabel(profile.relationshipGoal)!.label}</Text>}
           {photo === 0 && !!profile.job && <Text style={st.line}>💼 {profile.job}</Text>}

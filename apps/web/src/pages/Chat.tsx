@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, media, type Message, type Profile } from '../api';
+import { api, media, ApiError, type Message, type Profile } from '../api';
+import { AreYouSureDialog, BotherYou } from '../components/AreYouSure';
 import { useSession } from '../session';
 import { Icon } from '../components/Icon';
 import ProfileSheet from '../components/ProfileSheet';
@@ -27,6 +28,7 @@ export default function Chat() {
   const [hasMore, setHasMore] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
   const [receipts, setReceipts] = useState(false);
+  const [ays, setAys] = useState<string | null>(null);
   const catalog = useCatalog();
   const bottom = useRef<HTMLDivElement>(null);
   const typingTimer = useRef<number | undefined>(undefined);
@@ -64,19 +66,24 @@ export default function Chat() {
 
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs.length, typing]);
 
-  const send = async (e?: FormEvent, preset?: string, gifUrl?: string) => {
+  const send = async (e?: FormEvent, preset?: string, gifUrl?: string, confirm?: boolean) => {
     e?.preventDefault();
     const body = gifUrl ? '' : (preset ?? text).trim();
     if (!body && !gifUrl) return;
     if (!gifUrl) setText('');
     socket?.emit('typing', { matchId, typing: false });
+    // "Tem certeza?": o servidor devolve are_you_sure; a mensagem volta para a caixa até a pessoa decidir.
+    const askAgain = () => { setText(body); setAys(body); };
     if (socket?.connected) {
-      socket.emit('message:send', { matchId, body, gifUrl }, (r: any) => {
+      socket.emit('message:send', { matchId, body, gifUrl, confirm }, (r: any) => {
         if (r.ok) setMsgs((l) => (l.some((x) => x.id === r.message.id) ? l : [...l, r.message]));
+        else if (r.code === 'are_you_sure') askAgain();
       });
     } else {
-      const m = await api<Message>(`/matches/${matchId}/messages`, { body: { body, gifUrl } });
-      setMsgs((l) => [...l, m]);
+      try {
+        const m = await api<Message>(`/matches/${matchId}/messages`, { body: { body, gifUrl, confirm } });
+        setMsgs((l) => [...l, m]);
+      } catch (err) { if (err instanceof ApiError && err.code === 'are_you_sure') askAgain(); }
     }
   };
 
@@ -135,6 +142,7 @@ export default function Chat() {
             <div key={m.id} className={m.gifUrl ? (mine ? 'bubble mine gif' : 'bubble gif') : mine ? 'bubble mine' : 'bubble'}>
               {m.gifUrl ? <img src={m.gifUrl} alt="GIF" loading="lazy" /> : m.body}
               <small>{new Date(m.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>
+              {m.flagged && !mine && <BotherYou onReport={() => setReport(true)} />}
             </div>
           );
         })}
@@ -148,6 +156,7 @@ export default function Chat() {
         <input placeholder="Escreva uma mensagem" maxLength={2000} value={text} onChange={(e) => onType(e.target.value)} />
         <button className="send" disabled={!text.trim()} aria-label="Enviar"><Icon name="send" /></button>
       </form>
+      {ays && <AreYouSureDialog text={ays} onEdit={() => setAys(null)} onSend={() => { const t = ays; setAys(null); setText(''); send(undefined, t, undefined, true); }} />}
       {sheet && <ProfileSheet profile={user} onClose={() => setSheet(false)} onBlocked={() => nav('/matches')} />}
       {report && <ReportDialog user={user} onClose={() => setReport(false)} onDone={() => nav('/matches')} />}
     </div>

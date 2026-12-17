@@ -30,6 +30,18 @@ export default function ProfileSheet({ profile, onClose, onBlocked }: { profile:
       {profile.anthem.appleId && <a href={`https://music.apple.com/br/song/${profile.anthem.appleId}`} target="_blank" rel="noreferrer">Ouvir</a>}
     </div></section>,
   );
+  if (profile.songs?.length) blocks.push(
+    <section key="songs"><h4>Minhas músicas</h4>
+      {profile.songs.slice(0, 6).map((s) => (
+        <div key={s.appleId ?? s.title} className="anthem">
+          {s.image ? <img src={s.image} alt="" /> : <span>🎵</span>}
+          <div><b>{s.title}</b><small>{s.artist}</small></div>
+          {s.appleId && <a href={`https://music.apple.com/br/song/${s.appleId}`} target="_blank" rel="noreferrer">Ouvir</a>}
+        </div>
+      ))}
+      {profile.songs.length > 6 && <small className="muted">+ {profile.songs.length - 6} músicas</small>}
+    </section>,
+  );
   const rest = profile.photos.slice(1);
   const flow: React.ReactNode[] = [];
   const n = Math.max(blocks.length, rest.length);
@@ -52,6 +64,13 @@ export default function ProfileSheet({ profile, onClose, onBlocked }: { profile:
           </p>
           {profile.job && <p><Icon name="briefcase" size={16} /> {profile.job}</p>}
           {profile.school && <p>🎓 {profile.school}</p>}
+          {profile.college && <p>🎓 Estuda na {profile.college} <small className="muted">(e-mail confirmado)</small></p>}
+          {profile.zodiac && <p>{profile.zodiac.emoji} {profile.zodiac.label}{profile.compatibility != null && ` · ${profile.compatibility}% compatível com você`}</p>}
+          {profile.instagram && (
+            <a className="insta-link" href={`https://www.instagram.com/${profile.instagram}/`} target="_blank" rel="noreferrer">
+              <span className="insta-icon" aria-hidden>◎</span> @{profile.instagram}
+            </a>
+          )}
           {profile.note && <p className="note-inline">💬 “{profile.note}”</p>}
           {profile.reason && <p className="muted">✨ {profile.reason}</p>}
         </div>

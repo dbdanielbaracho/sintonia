@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { api, media, type Message, type Profile } from '@/lib/api';
+import { api, media, ApiError, type Message, type Profile } from '@/lib/api';
+import { AreYouSureModal, BotherYou } from '@/components/Modes';
 import { useSession } from '@/lib/session';
 import { Chip, ProfileModal, ReportModal, VerifiedBadge, confirmAsync } from '@/components/ui';
 import { useCatalog } from '@/components/ProfileExtras';
@@ -25,6 +26,7 @@ export default function Chat() {
   const [report, setReport] = useState(false);
   const [receipts, setReceipts] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
+  const [ays, setAys] = useState<string | null>(null);
   const [gifQ, setGifQ] = useState('');
   const [gifs, setGifs] = useState<{ id: string; url: string; preview: string }[]>([]);
   const catalog = useCatalog();
@@ -60,14 +62,20 @@ export default function Chat() {
     return () => clearTimeout(t);
   }, [gifOpen, gifQ]);
 
-  const send = (preset?: string, gifUrl?: string) => {
+  const send = (preset?: string, gifUrl?: string, confirm?: boolean) => {
     const body = gifUrl ? '' : (preset ?? text).trim();
     if (!body && !gifUrl) return;
     if (!gifUrl) setText('');
     socket?.emit('typing', { matchId, typing: false });
+    // "Tem certeza?": mensagem ofensiva volta para a caixa até a pessoa decidir.
+    const askAgain = () => { setText(body); setAys(body); };
     if (socket?.connected)
-      socket.emit('message:send', { matchId, body, gifUrl }, (r: any) => r.ok && setMsgs((l) => (l.some((x) => x.id === r.message.id) ? l : [...l, r.message])));
-    else api<Message>(`/matches/${matchId}/messages`, { body: { body, gifUrl } }).then((m) => setMsgs((l) => [...l, m]));
+      socket.emit('message:send', { matchId, body, gifUrl, confirm }, (r: any) => {
+        if (r.ok) setMsgs((l) => (l.some((x) => x.id === r.message.id) ? l : [...l, r.message]));
+        else if (r.code === 'are_you_sure') askAgain();
+      });
+    else api<Message>(`/matches/${matchId}/messages`, { body: { body, gifUrl, confirm } }).then((m) => setMsgs((l) => [...l, m]))
+      .catch((e) => { if (e instanceof ApiError && e.code === 'are_you_sure') askAgain(); });
   };
 
   const onType = (v: string) => {
@@ -139,6 +147,7 @@ export default function Chat() {
               <View style={{ alignSelf: 'flex-start', maxWidth: '78%', backgroundColor: C.soft, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 18, borderBottomLeftRadius: 4 }}>
                 <Text style={{ fontSize: 16 }}>{m.body}</Text>
                 <Text style={{ opacity: 0.5, fontSize: 10, textAlign: 'right' }}>{time}</Text>
+                {m.flagged && <BotherYou onReport={() => setReport(true)} />}
               </View>
             );
           }}
@@ -168,6 +177,7 @@ export default function Chat() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      {!!ays && <AreYouSureModal text={ays} onEdit={() => setAys(null)} onSend={() => { const t = ays; setAys(null); setText(''); send(t, undefined, true); }} />}
       {sheet && <ProfileModal profile={user} onClose={() => setSheet(false)} onBlocked={() => router.back()} />}
       {report && <ReportModal user={user} onClose={() => setReport(false)} onDone={() => router.back()} />}
     </SafeAreaView>

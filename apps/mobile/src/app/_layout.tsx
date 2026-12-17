@@ -29,6 +29,9 @@ function Gate() {
         <Stack.Screen name="auth" />
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="chat/[id]" />
+        <Stack.Screen name="double-date/index" />
+        <Stack.Screen name="double-date/convite/[code]" />
+        <Stack.Screen name="double-date/chat/[id]" />
         <Stack.Screen name="premium" options={{ presentation: 'modal' }} />
       </Stack>
       <MatchModal />

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { api, canUse, isOn, planFor, PLAN_NAME, type Profile } from '@/lib/api';
+import { api, canUse, isOn, planFor, PLAN_NAME, type Mode, type Profile } from '@/lib/api';
+import { BoostSheet, ModeBar, ModeSetup, type BoostUsage } from '@/components/Modes';
 import { useCatalog } from '@/components/ProfileExtras';
 import { useSession } from '@/lib/session';
 import SwipeCard, { type SwipeAction, type SwipeCardHandle } from '@/components/SwipeCard';
@@ -19,6 +20,9 @@ export default function Discover() {
   const [noteFor, setNoteFor] = useState<Profile | null>(null);
   const [note, setNote] = useState('');
   const [now, setNow] = useState(() => Date.now());
+  const [mode, setMode] = useState<Mode>('for_you');
+  const [setup, setSetup] = useState(false);
+  const [boostSheet, setBoostSheet] = useState(false);
   const pendingNote = useRef<string | null>(null);
   const topRef = useRef<SwipeCardHandle>(null);
   const superLeft = usage?.superlikesLeft ?? 0;
@@ -26,15 +30,20 @@ export default function Discover() {
   // Contagem regressiva das curtidas (igual ao Tinder quando acabam as curtidas grátis).
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
 
+  const stackUrl = `/discover?limit=20&mode=${mode}`;
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true); setSetup(false); setDeck([]);
     try {
-      const [list, u] = await Promise.all([api<Profile[]>('/discover?limit=20'), api<Usage>('/swipes/usage')]);
+      const [list, u] = await Promise.all([api<Profile[]>(stackUrl), api<Usage>('/swipes/usage')]);
       setDeck(list);
       setUsage(u);
-    } catch (e: any) { notifyMsg(e.message); }
+    } catch (e: any) {
+      if (['music_setup', 'astro_setup', 'college_setup'].includes(e.code)) setSetup(true);
+      else notifyMsg(e.message);
+    }
     finally { setLoading(false); }
-  }, []);
+  }, [stackUrl]);
+  const changeMode = (m: Mode) => { if (m === 'double_date') router.push('/double-date'); else setMode(m); };
   // eslint-disable-next-line react-hooks/set-state-in-effect -- carregamento inicial da pilha
   useEffect(() => { load(); }, [load]);
 
@@ -52,16 +61,24 @@ export default function Discover() {
       if (!upsell(e)) notifyMsg(e.message);
     }
     if (deck.length <= 3)
-      api<Profile[]>('/discover?limit=20').then((more) => setDeck((d) => [...d, ...more.filter((m) => !d.some((x) => x.id === m.id) && m.id !== p.id)])).catch(() => {});
+      api<Profile[]>(stackUrl).then((more) => setDeck((d) => [...d, ...more.filter((m) => !d.some((x) => x.id === m.id) && m.id !== p.id)])).catch(() => {});
   };
 
   const rewind = async () => {
     try { const p = await api<Profile>('/swipes/rewind', { body: {} }); setDeck((d) => [p, ...d]); }
     catch (e: any) { if (!upsell(e)) notifyMsg(e.message); }
   };
-  const boostActive = !!usage?.boostUntil && new Date(usage.boostUntil).getTime() > now;
+  const superActive = !!usage?.superBoostUntil && new Date(usage.superBoostUntil).getTime() > now;
+  const boostActive = superActive || (!!usage?.boostUntil && new Date(usage.boostUntil).getTime() > now);
+  const superBoost = async () => {
+    setBoostSheet(false);
+    if (!usage?.superBoostCredits) return router.push('/premium?pack=superboost');
+    try { await api('/superboost', { body: {} }); notifyMsg(`Super Boost ativado: muito mais gente vai te ver nas próximas ${catalog?.limits.superBoostHours ?? 3} horas 🚀`); refreshUsage(); }
+    catch (e: any) { if (!upsell(e)) notifyMsg(e.message); }
+  };
   const boost = async () => {
-    if (boostActive) return notifyMsg('Seu Boost está ativo: você é um dos perfis mais vistos da região por 30 minutos.');
+    setBoostSheet(false);
+    if (boostActive) return notifyMsg('Seu Boost está ativo: você é um dos perfis mais vistos da região.');
     try { await api('/boost', { body: {} }); notifyMsg(`Boost ativado por ${catalog?.limits.boostMinutes ?? 30} minutos ⚡`); refreshUsage(); }
     catch (e: any) { if (!upsell(e)) notifyMsg(e.message); }
   };
@@ -82,13 +99,16 @@ export default function Discover() {
     <View style={[s.screen, { paddingHorizontal: 12 }]}>
       {!!me?.passport && canUse(me, catalog, 'passport') && <Text style={st.passport} onPress={() => router.push('/profile?tab=settings')}>✈️ Passaporte: {me.passport.city} · Alterar</Text>}
       {me?.incognito && <Text style={st.passport}>🕶️ Incógnito: só quem você curtir vê seu perfil</Text>}
+      <ModeBar mode={mode} onChange={changeMode} />
+      {superActive && <Text style={st.passport}>🚀 Super Boost ativo: seu perfil está em destaque</Text>}
       <View style={{ flex: 1, marginTop: 4 }}>
+        {setup && <View style={[st.empty, { justifyContent: 'flex-start', padding: 0, zIndex: 6, backgroundColor: '#fff' }]}><ModeSetup mode={mode} onReady={load} /></View>}
         {loading && !deck.length && <View style={st.empty}><ActivityIndicator size="large" color={C.g2} /><Text style={s.muted}>Procurando pessoas perto de você…</Text></View>}
-        {!loading && !deck.length && (
+        {!loading && !setup && !deck.length && (
           <View style={st.empty}>
             <Text style={{ fontSize: 56 }}>🔭</Text>
-            <Text style={s.h2}>Acabaram os perfis por aqui</Text>
-            <Text style={[s.muted, { textAlign: 'center' }]}>Aumente a distância ou a faixa de idade no seu perfil para ver mais pessoas.</Text>
+            <Text style={s.h2}>{mode === 'for_you' ? 'Acabaram os perfis por aqui' : 'Ninguém por aqui ainda'}</Text>
+            <Text style={[s.muted, { textAlign: 'center' }]}>{mode === 'for_you' ? 'Aumente a distância ou a faixa de idade no seu perfil para ver mais pessoas.' : mode === 'college' ? 'Ainda não tem mais gente da sua faculdade no Sintonia. Volte mais tarde!' : 'Volte mais tarde ou experimente o modo Para você.'}</Text>
             <Btn title="Ajustar preferências" variant="outline" onPress={() => router.push('/profile')} style={{ paddingHorizontal: 24 }} />
             <Text style={s.link} onPress={load}>Tentar de novo</Text>
           </View>
@@ -112,7 +132,7 @@ export default function Discover() {
         <Act icon="close" color={C.nope} onPress={() => topRef.current?.fling('pass')} disabled={!deck.length} />
         {isOn(catalog, 'superlike') && <Act icon="star" color={C.super} small badge={superLeft} onPress={() => topRef.current?.fling('superlike')} disabled={!deck.length} />}
         <Act icon="heart" color={C.like} onPress={() => topRef.current?.fling('like')} disabled={!deck.length || outOfLikes} />
-        {isOn(catalog, 'boost') && <Act icon="flash" color={boostActive ? '#fff' : C.boost} bg={boostActive ? C.boost : undefined} small badge={boosts} badgeColor={C.boost} onPress={boost} />}
+        {isOn(catalog, 'boost') && <Act icon="flash" color={boostActive ? '#fff' : C.boost} bg={boostActive ? C.boost : undefined} small badge={boosts} badgeColor={C.boost} onPress={() => (isOn(catalog, 'superBoost') ? setBoostSheet(true) : boost())} />}
         {isOn(catalog, 'messageBeforeMatch') && <Act icon="chatbubble-ellipses" color={C.fg} small onPress={openNote} disabled={!deck.length} />}
       </View>
       {!me?.discoverable && <Text style={st.banner}>Seu perfil está oculto. Ative em Perfil → Configurações.</Text>}
@@ -128,14 +148,14 @@ export default function Discover() {
           </Pressable>
         </Pressable>
       </Modal>
+      {boostSheet && <BoostSheet usage={usage} onBoost={boost} onSuperBoost={superBoost} onClose={() => setBoostSheet(false)} />}
       {info && <ProfileModal profile={info} onClose={() => setInfo(null)} onBlocked={() => setDeck((d) => d.filter((x) => x.id !== info.id))} />}
     </View>
   );
 }
 
-interface Usage {
+interface Usage extends BoostUsage {
   plan: string; likesLeft: number | null; likesResetAt: string | null; superlikesLeft: number;
-  boostsMonthlyLeft: number; boostCredits: number; boostUntil: string | null;
 }
 
 function Act({ icon, color, onPress, small, disabled, badge, bg, badgeColor = C.super }: { icon: any; color: string; onPress: () => void; small?: boolean; disabled?: boolean; badge?: number; bg?: string; badgeColor?: string }) {

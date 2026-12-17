@@ -17,6 +17,7 @@ import { moderatePhoto, sendSmsCode, checkSmsCode } from '../external.js';
 import { Phone, Email } from './auth.js';
 import { sendEmailCode, checkEmailCode } from '../emailCodes.js';
 import { rateLimit } from 'express-rate-limit';
+import { collegeDomain, collegeKey, collegeName } from '../college.js';
 
 const emailLimiter = rateLimit({ windowMs: 60 * 60_000, limit: 8, standardHeaders: true, legacyHeaders: false });
 
@@ -57,6 +58,11 @@ const Patch = z
     heightCm: z.number().int().min(120).max(230).nullable(),
     anthem: z.object({ title: z.string().trim().min(1).max(100), artist: z.string().trim().max(100), spotifyId: z.string().regex(/^[A-Za-z0-9]{1,64}$/).optional(), appleId: z.string().regex(/^\d{1,20}$/).optional(), image: z.string().url().max(500).refine(isAllowedCover, 'capa inválida').optional() }).nullable(),
     incognito: z.boolean(),
+    // Instagram: só o @ (letras, números, ponto e _), sem link.
+    instagram: z.string().trim().transform((v) => v.replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '').toLowerCase())
+      .pipe(z.string().regex(/^[a-z0-9._]{1,30}$/, 'Digite só o seu @ do Instagram, ex.: @maria.silva').or(z.literal(''))).nullable(),
+    songs: z.array(z.object({ title: z.string().trim().min(1).max(100), artist: z.string().trim().max(100), appleId: z.string().regex(/^\d{1,20}$/).optional(), image: z.string().url().max(500).refine(isAllowedCover, 'capa inválida').optional() })),
+    astroOn: z.boolean(),
   })
   .partial();
 
@@ -65,6 +71,7 @@ const COLS: Record<string, string> = {
   interests: 'interests', showMe: 'show_me', minAge: 'min_age', maxAge: 'max_age',
   maxDistanceKm: 'max_distance_km', discoverable: 'discoverable', relationshipGoal: 'relationship_goal',
   prompts: 'prompts', lifestyle: 'lifestyle', heightCm: 'height_cm', anthem: 'anthem', incognito: 'incognito',
+  instagram: 'instagram', songs: 'songs', astroOn: 'astro_on',
 };
 
 r.patch('/', async (req, res) => {
@@ -76,6 +83,14 @@ r.patch('/', async (req, res) => {
   if (body.bio != null && body.bio.length > L.bioMaxChars) throw new HttpError(400, `A bio pode ter até ${L.bioMaxChars} caracteres`);
   if (body.maxDistanceKm != null && body.maxDistanceKm > L.maxDistanceKm) body.maxDistanceKm = L.maxDistanceKm;
   if (body.anthem) requireEnabled('anthem');
+  if (body.instagram !== undefined) { requireEnabled('instagram'); if (body.instagram === '') body.instagram = null; }
+  if (body.songs) {
+    requireEnabled('musicMode');
+    if (body.songs.length > L.musicSongsMax) throw new HttpError(400, `Escolha até ${L.musicSongsMax} músicas`);
+    const seen = new Set<string>();
+    body.songs = body.songs.filter((s) => { const k = s.appleId ?? `${s.title}|${s.artist}`.toLowerCase(); return seen.has(k) ? false : (seen.add(k), true); });
+  }
+  if (body.astroOn) requireEnabled('astrologyMode');
 
   // Aniversário: definido uma única vez (como no Tinder). Menor de 18 → conta bloqueada.
   if (birthdate && !cur.birthdate) {
@@ -99,7 +114,7 @@ r.patch('/', async (req, res) => {
   const entries = Object.entries(body).filter(([, v]) => v !== undefined);
   if (entries.length) {
     const sets = entries.map(([k], i) => `${COLS[k]} = $${i + 2}`).join(', ');
-    const toDb = (k: string, v: unknown) => (['prompts', 'lifestyle', 'anthem'].includes(k) && v !== null ? JSON.stringify(v) : v);
+    const toDb = (k: string, v: unknown) => (['prompts', 'lifestyle', 'anthem', 'songs'].includes(k) && v !== null ? JSON.stringify(v) : v);
     await q(`UPDATE users SET ${sets} WHERE id = $1`, [uid(req), ...entries.map(([k, v]) => toDb(k, v))]);
   }
   await recomputeOnboarded(uid(req));
@@ -134,6 +149,34 @@ r.post('/email/verify', async (req, res) => {
   if (await one('SELECT 1 FROM users WHERE email=$1 AND id<>$2', [email, uid(req)])) throw new HttpError(409, 'Este e-mail já está em outra conta.');
   await q('UPDATE users SET email=$2, email_verified_at=now() WHERE id=$1', [uid(req), email]);
   await recomputeOnboarded(uid(req));
+  res.json(await meProfile(uid(req)));
+});
+
+// ---------- Modo Universitário: confirmar o e-mail da faculdade ----------
+r.post('/college/start', emailLimiter, async (req, res) => {
+  requireEnabled('collegeMode');
+  const { email } = parse(z.object({ email: Email }), req.body);
+  if (!collegeDomain(email))
+    throw new HttpError(400, 'Use o e-mail da sua faculdade (ex.: voce@usp.br ou voce@aluno.faculdade.edu.br). E-mails como Gmail e Outlook não valem.', 'not_college');
+  const me = await one<{ name: string | null }>('SELECT name FROM users WHERE id=$1', [uid(req)]);
+  const devCode = await sendEmailCode(email, uid(req), 'college', me?.name);
+  res.json({ ok: true, ...(devCode ? { devCode } : {}) });
+});
+
+r.post('/college/verify', async (req, res) => {
+  requireEnabled('collegeMode');
+  const { email, code } = parse(z.object({ email: Email, code: z.string().trim().regex(/^\d{6}$/, 'código de 6 dígitos') }), req.body);
+  const owner = await checkEmailCode(email, code, 'college');
+  if (owner !== uid(req)) throw new HttpError(400, 'Código incorreto');
+  const domain = collegeDomain(email);
+  if (!domain) throw new HttpError(400, 'E-mail de faculdade inválido');
+  await q('UPDATE users SET college_email=$2, college_domain=$3, college_name=$4, college_verified_at=now() WHERE id=$1',
+    [uid(req), email, collegeKey(domain), collegeName(domain)]);
+  res.json(await meProfile(uid(req)));
+});
+
+r.delete('/college', async (req, res) => {
+  await q('UPDATE users SET college_email=NULL, college_domain=NULL, college_name=NULL, college_verified_at=NULL WHERE id=$1', [uid(req)]);
   res.json(await meProfile(uid(req)));
 });
 

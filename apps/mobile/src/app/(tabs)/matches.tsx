@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
-import { api, media, type MatchItem } from '@/lib/api';
+import { api, media, type DdMatch, type MatchItem } from '@/lib/api';
+import { Avatars } from '@/components/Modes';
 import { useSession } from '@/lib/session';
 import { C, s } from '@/lib/theme';
 
@@ -18,12 +19,16 @@ export default function Matches() {
   const { socket } = useSession();
   const [list, setList] = useState<MatchItem[]>([]);
   const [filter, setFilter] = useState('');
-  const load = useCallback(() => { api<MatchItem[]>('/matches').then(setList).catch(() => {}); }, []);
+  const [groups, setGroups] = useState<DdMatch[]>([]);
+  const load = useCallback(() => {
+    api<MatchItem[]>('/matches').then(setList).catch(() => {});
+    api<DdMatch[]>('/dd/matches').then(setGroups).catch(() => setGroups([]));
+  }, []);
 
   useFocusEffect(load);
   useEffect(() => {
-    socket?.on('message:new', load); socket?.on('match:new', load); socket?.on('match:removed', load);
-    return () => { socket?.off('message:new', load); socket?.off('match:new', load); socket?.off('match:removed', load); };
+    socket?.on('message:new', load); socket?.on('match:new', load); socket?.on('match:removed', load); socket?.on('dd:message', load); socket?.on('dd:match', load);
+    return () => { socket?.off('message:new', load); socket?.off('match:new', load); socket?.off('match:removed', load); socket?.off('dd:message', load); socket?.off('dd:match', load); };
   }, [socket, load]);
 
   const fresh = list.filter((m) => !m.lastMessage);
@@ -48,6 +53,19 @@ export default function Matches() {
                 ))}
               </ScrollView>
             )}
+            {groups.length > 0 && <>
+              <Text style={{ color: C.g2, fontWeight: '700', fontSize: 15, marginTop: 14, marginBottom: 8 }}>Double Date 👯</Text>
+              {groups.map((c) => (
+                <Pressable key={c.matchId} onPress={() => router.push(`/double-date/chat/${c.matchId}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}>
+                  <Avatars people={c.members} size={40} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: '700', fontSize: 15 }} numberOfLines={1}>{c.members.map((x) => x.name).join(', ')}</Text>
+                    <Text numberOfLines={1} style={{ color: c.unread ? C.fg : C.muted, fontWeight: c.unread ? '700' : '400' }}>{c.lastMessage ? `${c.lastMessage.mine ? 'Você: ' : ''}${c.lastMessage.body}` : 'Novo match! Mandem a primeira mensagem.'}</Text>
+                  </View>
+                  {c.unread > 0 && <View style={{ backgroundColor: C.g2, borderRadius: 10, minWidth: 20, height: 20, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{c.unread}</Text></View>}
+                </Pressable>
+              ))}
+            </>}
             <Text style={{ color: C.g2, fontWeight: '700', fontSize: 15, marginTop: 14, marginBottom: 8 }}>Mensagens</Text>
             {list.some((m) => m.lastMessage) && <TextInput style={s.input} placeholder="Buscar conversa" placeholderTextColor={C.muted} value={filter} onChangeText={setFilter} />}
           </>

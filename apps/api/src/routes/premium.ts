@@ -161,7 +161,7 @@ export const stripeWebhook = [
             await syncSubscription(await stripe.subscriptions.retrieve(String(s.subscription)));
           } else if (s.mode === 'payment' && s.payment_status === 'paid' && s.metadata?.packId) {
             const pack = PACKS[s.metadata.packId as PackId];
-            if (pack) await q('UPDATE users SET boost_credits = boost_credits + $2, superlike_credits = superlike_credits + $3 WHERE id=$1', [s.metadata.userId, pack.boosts, pack.superlikes]);
+            if (pack) await q('UPDATE users SET boost_credits = boost_credits + $2, superlike_credits = superlike_credits + $3, superboost_credits = superboost_credits + $4 WHERE id=$1', [s.metadata.userId, pack.boosts, pack.superlikes, pack.superboosts]);
           }
           break;
         }
@@ -184,6 +184,12 @@ if (process.env.NODE_ENV !== 'production') {
   r.post('/dev-activate', requireAuth, async (req, res) => {
     const { plan } = parse(z.object({ plan: z.enum(['plus', 'gold', 'platinum']).default('gold') }), req.body ?? {});
     await q(`UPDATE users SET plan=$2, plan_until=now() + interval '1 month' WHERE id=$1`, [(req as AuthedRequest).userId, plan]);
+    res.json({ ok: true });
+  });
+  // Ambiente de desenvolvimento: créditos de Super Boost sem pagar (para testes).
+  r.post('/dev-credits', requireAuth, async (req, res) => {
+    const { superboosts } = parse(z.object({ superboosts: z.number().int().min(0).max(10) }), req.body ?? {});
+    await q('UPDATE users SET superboost_credits = superboost_credits + $2 WHERE id=$1', [(req as AuthedRequest).userId, superboosts]);
     res.json({ ok: true });
   });
 }

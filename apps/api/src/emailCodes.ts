@@ -7,7 +7,7 @@ import { EMAIL_DEV, sendEmail } from './external.js';
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const MAX_ATTEMPTS = 5;
 
-export async function sendEmailCode(email: string, userId: string | null, purpose: 'login' | 'verify', name?: string | null) {
+export async function sendEmailCode(email: string, userId: string | null, purpose: 'login' | 'verify' | 'college', name?: string | null) {
   // No máximo 1 código a cada 30 s por e-mail.
   const recent = await one(`SELECT 1 FROM email_codes WHERE email=$1 AND purpose=$2 AND created_at > now() - interval '30 seconds'`, [email, purpose]);
   if (recent) throw new HttpError(429, 'Aguarde alguns segundos para pedir outro código');
@@ -18,7 +18,7 @@ export async function sendEmailCode(email: string, userId: string | null, purpos
     [email, purpose, userId, sha(`${email}:${code}`)],
   );
   const hello = name ? `Oi, ${name.replace(/[<>&"]/g, '')}!` : 'Oi!';
-  const what = purpose === 'login' ? (userId ? 'entrar no Sintonia' : 'criar sua conta no Sintonia') : 'confirmar seu e-mail no Sintonia';
+  const what = purpose === 'login' ? (userId ? 'entrar no Sintonia' : 'criar sua conta no Sintonia') : purpose === 'college' ? 'confirmar seu e-mail da faculdade no Sintonia' : 'confirmar seu e-mail no Sintonia';
   await sendEmail(email, `${code} é o seu código do Sintonia`, `
     <div style="font-family:system-ui,sans-serif;max-width:480px">
       <h2 style="color:#a12ed6">${hello}</h2>
@@ -30,7 +30,7 @@ export async function sendEmailCode(email: string, userId: string | null, purpos
 }
 
 // Confere o código; devolve o usuário dono do código (null = e-mail ainda sem conta).
-export async function checkEmailCode(email: string, code: string, purpose: 'login' | 'verify'): Promise<string | null> {
+export async function checkEmailCode(email: string, code: string, purpose: 'login' | 'verify' | 'college'): Promise<string | null> {
   const row = await one<{ id: string; user_id: string | null; code_hash: string; attempts: number }>(
     `SELECT id, user_id, code_hash, attempts FROM email_codes
      WHERE email=$1 AND purpose=$2 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1`,

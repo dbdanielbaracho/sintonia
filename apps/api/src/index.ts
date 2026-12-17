@@ -16,6 +16,7 @@ import { readPhoto } from './storage.js';
 import authRoutes from './routes/auth.js';
 import meRoutes from './routes/me.js';
 import discoverRoutes from './routes/discover.js';
+import ddRoutes from './routes/doubledate.js';
 import matchRoutes, { sendMessage, markRead, loadMatch } from './routes/matches.js';
 import safetyRoutes from './routes/safety.js';
 import premiumRoutes, { stripeWebhook } from './routes/premium.js';
@@ -65,6 +66,7 @@ app.use('/api', miscRoutes);
 app.use('/api/premium', premiumRoutes);
 app.use('/api/me', requireAuth, meRoutes);
 app.use('/api/matches', requireAuth, matchRoutes);
+app.use('/api/dd', requireAuth, ddRoutes);
 app.use('/api', requireAuth, discoverRoutes);
 app.use('/api', requireAuth, safetyRoutes);
 
@@ -101,11 +103,11 @@ io.on('connection', (socket) => {
   const userId = (socket.data as any).userId as string;
   socket.join(`user:${userId}`);
 
-  socket.on('message:send', async (p: { matchId: string; body: string; gifUrl?: string }, ack?: (r: unknown) => void) => {
+  socket.on('message:send', async (p: { matchId: string; body: string; gifUrl?: string; confirm?: boolean }, ack?: (r: unknown) => void) => {
     try {
-      ack?.({ ok: true, message: await sendMessage(p.matchId, userId, p.body, p.gifUrl) });
+      ack?.({ ok: true, message: await sendMessage(p.matchId, userId, p.body, p.gifUrl, p.confirm) });
     } catch (e: any) {
-      ack?.({ ok: false, error: e.message });
+      ack?.({ ok: false, error: e.message, code: e.code });
     }
   });
   socket.on('message:read', async (p: { matchId: string }) => {

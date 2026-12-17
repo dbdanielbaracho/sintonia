@@ -13,7 +13,17 @@ export interface Profile {
   interests: string[]; relationshipGoal: Goal | null; photos: Photo[];
   prompts: { q: string; a: string }[]; lifestyle: Record<string, string>; heightCm: number | null;
   anthem: Anthem | null; verified: boolean; note?: string | null; reason?: string; distanceKm: number | null; recentlyActive: boolean; superlikedYou?: boolean;
+  instagram: string | null; songs: Song[]; zodiac: Zodiac | null; college: string | null;
+  sharedSongs?: Song[]; sharedArtists?: string[]; compatibility?: number;
 }
+export interface Song { title: string; artist: string; appleId?: string; image?: string }
+export interface Zodiac { id: string; label: string; emoji: string }
+export type Mode = 'for_you' | 'double_date' | 'music' | 'astrology' | 'college';
+export interface ModeInfo { id: Mode; label: string; ready: boolean }
+export interface DdPair { id: string; friend: Profile }
+export interface DdCard { pairId: string; likedYou: boolean; members: Profile[] }
+export interface DdMatch { matchId: string; matchedAt: string; members: Profile[]; unread: number; lastMessage: { body: string; mine: boolean; createdAt: string } | null }
+export interface DdMessage { id: string; matchId: string; senderId: string; body: string; gifUrl: string | null; flagged: boolean; createdAt: string }
 export interface Me extends Profile {
   email: string | null; emailVerified: boolean; birthdate: string; showMe: Gender[]; minAge: number; maxAge: number; maxDistanceKm: number;
   discoverable: boolean; onboarded: boolean; hasLocation: boolean; isPremium: boolean; premiumUntil: string | null;
@@ -21,6 +31,7 @@ export interface Me extends Profile {
   phone: string | null; phoneVerified: boolean; termsAccepted: boolean; missingSteps: string[]; minPhotos: number;
   plan: Plan; planLabel: string; planUntil: string | null; hasSubscription: boolean; superlikeCredits: number; boostCredits: number;
   passport: { lat: number; lng: number; city: string } | null; incognito: boolean; verificationPending: boolean;
+  astroOn: boolean; mySign: Zodiac | null; collegeEmail: string | null; superBoostUntil: string | null; superBoostCredits: number;
 }
 export type Plan = 'free' | 'plus' | 'gold' | 'platinum';
 export interface Anthem { title: string; artist: string; spotifyId?: string; appleId?: string; image?: string }
@@ -32,7 +43,7 @@ export interface MatchItem {
   matchId: string; matchedAt: string; user: Profile; unread: number;
   lastMessage: { body: string; mine: boolean; createdAt: string } | null;
 }
-export interface Message { id: string; matchId: string; senderId: string; body: string; gifUrl: string | null; createdAt: string; readAt: string | null }
+export interface Message { id: string; matchId: string; senderId: string; body: string; gifUrl: string | null; createdAt: string; readAt: string | null; flagged?: boolean }
 
 export const WEB_URL: string = (Constants.expoConfig?.extra as any)?.webUrl ?? API_URL;
 
@@ -119,7 +130,8 @@ export async function uploadPhoto(uri: string, mime = 'image/jpeg'): Promise<Me>
 }
 
 export type FeatureKey = 'unlimitedLikes' | 'rewind' | 'passport' | 'incognito' | 'likesYou' | 'topPicks' | 'priorityLikes'
-  | 'messageBeforeMatch' | 'readReceipts' | 'superlike' | 'boost' | 'verification' | 'video' | 'gifs' | 'anthem' | 'contactsBlock';
+  | 'messageBeforeMatch' | 'readReceipts' | 'superlike' | 'boost' | 'verification' | 'video' | 'gifs' | 'anthem' | 'contactsBlock'
+  | 'superBoost' | 'instagram' | 'areYouSure' | 'doubleDate' | 'musicMode' | 'astrologyMode' | 'collegeMode';
 export interface Catalog {
   prompts: string[];
   interests: string[];
@@ -127,7 +139,8 @@ export interface Catalog {
   enabled: Record<FeatureKey, boolean>;
   features: { gifs: boolean; songs: boolean; video: boolean };
   featurePlan: Partial<Record<FeatureKey, Exclude<Plan, 'free'>>>;
-  limits: { freeLikes: number; noteMaxChars: number; minPhotos: number; maxPhotos: number; bioMaxChars: number; maxDistanceKm: number; boostMinutes: number };
+  limits: { freeLikes: number; noteMaxChars: number; minPhotos: number; maxPhotos: number; bioMaxChars: number; maxDistanceKm: number; boostMinutes: number;
+    superBoostHours: number; superBoostPeakStart: number; superBoostPeakEnd: number; musicSongsMax: number; doubleDateFriends: number };
 }
 // Configurado no painel admin: plano que libera o recurso e se ele está ligado.
 export const planFor = (c: Catalog | null, f: FeatureKey): Exclude<Plan, 'free'> => c?.featurePlan[f] ?? 'plus';

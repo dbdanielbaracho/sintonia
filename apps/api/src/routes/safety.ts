@@ -145,7 +145,12 @@ r.get('/users/:id', async (req, res) => {
   );
   const u = await one('SELECT * FROM users WHERE id=$1 AND NOT banned', [req.params.id]);
   if (!u || blocked) throw new HttpError(404, 'Perfil não encontrado');
-  res.json(publicProfile(u, (await photosFor([u.id])).get(u.id)));
+  const [a, b] = [me, u.id].sort();
+  const matched = !!(await one('SELECT 1 FROM matches WHERE user_a=$1 AND user_b=$2 AND unmatched_at IS NULL', [a, b]))
+    || !!(await one(`SELECT 1 FROM dd_matches m JOIN dd_pairs pa ON pa.id=m.pair_a JOIN dd_pairs pb ON pb.id=m.pair_b
+                      WHERE m.ended_at IS NULL AND $1 IN (pa.owner_id, pa.friend_id, pb.owner_id, pb.friend_id)
+                        AND $2 IN (pa.owner_id, pa.friend_id, pb.owner_id, pb.friend_id)`, [me, u.id]));
+  res.json(publicProfile(u, (await photosFor([u.id])).get(u.id), null, { matched }));
 });
 
 export default r;

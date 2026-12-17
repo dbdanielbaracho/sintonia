@@ -9,6 +9,7 @@ import { upsell } from '../components/Paywall';
 import { VerifiedBadge } from '../components/SwipeCard';
 import { ProfileFields, draftFrom, detectLocation, type Draft } from '../components/ProfileFields';
 import { EmailVerify } from './Auth';
+import { SongsEditor } from '../components/Modes';
 import { PromptsEditor, LifestyleEditor, AnthemEditor, VerifyFlow, extrasFrom, type Extras } from '../components/ProfileExtras';
 
 function PassportPicker({ me, setMe, flash }: { me: Me; setMe: (m: Me) => void; flash: (m: string) => void }) {
@@ -55,6 +56,9 @@ export default function ProfilePage() {
   const [blocked, setBlocked] = useState<Profile[]>([]);
   const [delPwd, setDelPwd] = useState('');
   const [emailEdit, setEmailEdit] = useState(false);
+  const [collegeEdit, setCollegeEdit] = useState(false);
+  const [instagram, setInstagram] = useState(me?.instagram ?? '');
+  const [songs, setSongs] = useState(me?.songs ?? []);
 
   useEffect(() => { if (tab === 'settings') api<Profile[]>('/blocks').then(setBlocked).catch(() => {}); }, [tab]);
   if (!me) return null;
@@ -115,7 +119,18 @@ export default function ProfilePage() {
           <PromptsEditor value={extras.prompts} onChange={(prompts) => setExtras({ ...extras, prompts })} />
           <LifestyleEditor value={extras.lifestyle} height={extras.heightCm} onChange={(lifestyle) => setExtras({ ...extras, lifestyle })} onHeight={(heightCm) => setExtras({ ...extras, heightCm })} />
           {isOn(catalog, 'anthem') && <AnthemEditor value={extras.anthem} onChange={(anthem) => setExtras({ ...extras, anthem })} />}
-          <button className="btn btn-primary sticky-save" onClick={() => save({ ...draft, ...extras, prompts: extras.prompts.filter((p) => p.a.trim()) })}>Salvar perfil</button>
+          {isOn(catalog, 'musicMode') && <SongsEditor value={songs} onChange={setSongs} max={catalog?.limits.musicSongsMax ?? 20} />}
+          {isOn(catalog, 'instagram') && (
+            <label className="field">
+              <span>Instagram <small className="muted">(só aparece para quem deu match com você)</small></span>
+              <input placeholder="@seuinstagram" value={instagram} maxLength={60} autoCapitalize="none" onChange={(e) => setInstagram(e.target.value)} />
+            </label>
+          )}
+          <button className="btn btn-primary sticky-save" onClick={() => save({
+            ...draft, ...extras, prompts: extras.prompts.filter((p) => p.a.trim()),
+            ...(isOn(catalog, 'instagram') ? { instagram: instagram.trim() || null } : {}),
+            ...(isOn(catalog, 'musicMode') ? { songs } : {}),
+          })}>Salvar perfil</button>
         </>
       ) : (
         <div className="form">
@@ -145,6 +160,19 @@ export default function ProfilePage() {
             Aparecer na descoberta
           </label>
           <button className="btn btn-primary" onClick={() => save(prefs)}>Salvar preferências</button>
+
+          {(isOn(catalog, 'doubleDate') || isOn(catalog, 'astrologyMode') || isOn(catalog, 'collegeMode')) && <h4>Modos</h4>}
+          {isOn(catalog, 'doubleDate') && <Link className="btn btn-outline" to="/double-date">👯 Double Date: minhas duplas</Link>}
+          {isOn(catalog, 'astrologyMode') && <label className="switch">
+            <input type="checkbox" checked={me.astroOn} onChange={(e) => save({ astroOn: e.target.checked })} />
+            <span>✨ Modo Astrologia <small className="muted">— mostra seu signo{me.mySign ? ` (${me.mySign.emoji} ${me.mySign.label})` : ''} e a compatibilidade</small></span>
+          </label>}
+          {isOn(catalog, 'collegeMode') && (me.college ? (
+            <div className="row between">
+              <span className="muted small">🎓 Modo Universitário: {me.college} ({me.collegeEmail})</span>
+              <button className="link inline danger" onClick={async () => { setMe(await api<Me>('/me/college', { method: 'DELETE' })); flash('Faculdade removida'); }}>Remover</button>
+            </div>
+          ) : <button className="btn btn-outline" onClick={() => setCollegeEdit(true)}>🎓 Confirmar e-mail da faculdade</button>)}
 
           <h4>Privacidade</h4>
           {isOn(catalog, 'incognito') && <label className="switch">
@@ -176,6 +204,14 @@ export default function ProfilePage() {
       {msg && <div className="toast">{msg}</div>}
       {preview && <ProfileSheet profile={me} onClose={() => setPreview(false)} />}
       {verify && <VerifyFlow onClose={() => setVerify(false)} />}
+      {collegeEdit && (
+        <div className="sheet-backdrop" onClick={() => setCollegeEdit(false)}>
+          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+            <EmailVerify title="E-mail da faculdade" hint="Para o Modo Universitário. Use o e-mail da faculdade (ex.: voce@usp.br). Ele não aparece no perfil — só o nome da faculdade."
+              startPath="/me/college/start" verifyPath="/me/college/verify" onDone={(m: Me) => { setMe(m); setCollegeEdit(false); flash('Faculdade confirmada ✓'); }} />
+          </div>
+        </div>
+      )}
       {emailEdit && (
         <div className="sheet-backdrop" onClick={() => setEmailEdit(false)}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>

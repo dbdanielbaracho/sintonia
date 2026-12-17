@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useState } from 'react';
 import { motion, useMotionValue, useTransform, animate } from 'motion/react';
 import { media, goalLabel, type Profile } from '../api';
 import { Icon } from './Icon';
+import { ModeHighlight } from './Modes';
 
 export type SwipeAction = 'like' | 'pass' | 'superlike';
 export interface SwipeCardHandle { fling: (a: SwipeAction) => void }
@@ -90,6 +91,7 @@ const SwipeCard = forwardRef<SwipeCardHandle, Props>(({ profile, top, onSwipe, o
             <h3>{profile.name} <span>{profile.age}</span> {profile.verified && <VerifiedBadge size={24} />}</h3>
             <button className="info-btn" aria-label="Ver perfil" onClick={onInfo}><Icon name="info" /></button>
           </div>
+          <ModeHighlight p={profile} />
           <CardInfo p={profile} photo={photo} />
         </div>
       </div>

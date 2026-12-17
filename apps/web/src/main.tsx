@@ -12,6 +12,8 @@ import Chat from './pages/Chat';
 import ProfilePage from './pages/Profile';
 import Premium from './pages/Premium';
 import Admin from './pages/Admin';
+import DoubleDate, { DdInvite } from './pages/DoubleDate';
+import DdChat from './pages/DdChat';
 import MatchModal from './components/MatchModal';
 import PaywallModal from './components/Paywall';
 import VideoCall from './components/VideoCall';
@@ -29,7 +31,7 @@ function Shell() {
   if (loading) return <div className="center-screen"><div className="logo-pulse">💞</div></div>;
   if (!me) return <Auth />;
   if (!me.onboarded) return <Onboarding />;
-  const inChat = loc.pathname.startsWith('/chat/');
+  const inChat = loc.pathname.startsWith('/chat/') || loc.pathname.startsWith('/double-date/chat/');
 
   return (
     <div className="app">
@@ -45,6 +47,9 @@ function Shell() {
           <Route path="/chat/:matchId" element={<Chat />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/premium" element={<Premium />} />
+          <Route path="/double-date" element={<DoubleDate />} />
+          <Route path="/double-date/convite/:code" element={<DdInvite />} />
+          <Route path="/double-date/chat/:matchId" element={<DdChat />} />
           <Route path="/admin" element={me.isAdmin ? <Admin /> : <Navigate to="/" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
