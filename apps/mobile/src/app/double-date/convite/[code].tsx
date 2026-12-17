@@ -26,7 +26,7 @@ export default function DdInvite() {
           {!!inv.inviter.photo && <Image source={{ uri: media(inv.inviter.photo) }} style={{ width: 96, height: 96, borderRadius: 48 }} />}
           <Text style={[s.h2, { textAlign: 'center' }]}>{inv.own ? 'Este é o seu convite' : `${inv.inviter.name} te chamou para um Double Date`}</Text>
           <Text style={[s.muted, { textAlign: 'center' }]}>{inv.own ? 'Mande o link para um amigo ou amiga aceitar.' : 'Aceite para formar uma dupla e conhecer outras duplas juntos.'}</Text>
-          {!inv.own && <Btn title="Aceitar e formar dupla" disabled={busy} onPress={accept} style={{ alignSelf: 'stretch' }} />}
+          {!inv.own && <View style={{ alignSelf: 'stretch' }}><Btn title="Aceitar e formar dupla" disabled={busy} onPress={accept} /></View>}
         </>}
         {!!error && <Text style={s.error}>{error}</Text>}
         <Text style={s.link} onPress={() => router.replace('/')}>Voltar</Text>

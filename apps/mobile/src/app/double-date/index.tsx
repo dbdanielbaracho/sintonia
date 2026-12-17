@@ -120,8 +120,8 @@ export default function DoubleDate() {
             </View>
           )}
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24, marginVertical: 14 }}>
-            <Pressable disabled={!card} onPress={() => swipe('pass')} style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 4, shadowOpacity: 0.15, shadowRadius: 8, opacity: card ? 1 : 0.4 }}><Ionicons name="close" size={30} color={C.nope} /></Pressable>
-            <Pressable disabled={!card} onPress={() => swipe('like')} style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 4, shadowOpacity: 0.15, shadowRadius: 8, opacity: card ? 1 : 0.4 }}><Ionicons name="heart" size={30} color={C.like} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Não curtir dupla" disabled={!card} onPress={() => swipe('pass')} style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 4, shadowOpacity: 0.15, shadowRadius: 8, opacity: card ? 1 : 0.4 }}><Ionicons name="close" size={30} color={C.nope} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Curtir dupla" disabled={!card} onPress={() => swipe('like')} style={{ width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 4, shadowOpacity: 0.15, shadowRadius: 8, opacity: card ? 1 : 0.4 }}><Ionicons name="heart" size={30} color={C.like} /></Pressable>
           </View>
 
           {!!chats.length && <Text style={s.h4}>Conversas em grupo</Text>}
@@ -154,7 +154,9 @@ export default function DoubleDate() {
             <Text style={s.h2}>Deu match no Double Date!</Text>
             {popup && <Avatars people={popup.members} size={64} />}
             <Text style={[s.muted, { textAlign: 'center' }]}>{popup?.members.map((m) => m.name).join(', ')} e você estão num chat em grupo.</Text>
-            <Btn title="Ir para o chat" style={{ alignSelf: 'stretch' }} onPress={() => { const id = popup!.matchId; setPopup(null); router.push(`/double-date/chat/${id}`); }} />
+            <View style={{ alignSelf: 'stretch' }}>
+              <Btn title="Ir para o chat" onPress={() => { const id = popup!.matchId; setPopup(null); router.push(`/double-date/chat/${id}`); }} />
+            </View>
             <Text style={s.link} onPress={() => setPopup(null)}>Continuar deslizando</Text>
           </View>
         </View>

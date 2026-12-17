@@ -158,10 +158,13 @@ interface Usage extends BoostUsage {
   plan: string; likesLeft: number | null; likesResetAt: string | null; superlikesLeft: number;
 }
 
+// Nomes lidos pelo leitor de tela (VoiceOver/TalkBack).
+const ACT_LABEL: Record<string, string> = { 'arrow-undo': 'Voltar perfil', close: 'Não curtir', star: 'Super Like', heart: 'Curtir', flash: 'Boost', 'chatbubble-ellipses': 'Curtir com mensagem' };
+
 function Act({ icon, color, onPress, small, disabled, badge, bg, badgeColor = C.super }: { icon: any; color: string; onPress: () => void; small?: boolean; disabled?: boolean; badge?: number; bg?: string; badgeColor?: string }) {
   const size = small ? 46 : 62;
   return (
-    <Pressable onPress={onPress} disabled={disabled} style={({ pressed }) => [st.act, { width: size, height: size, borderRadius: size / 2, opacity: disabled ? 0.4 : 1, backgroundColor: bg ?? '#fff', transform: [{ scale: pressed ? 0.9 : 1 }] }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={ACT_LABEL[icon] ?? icon} onPress={onPress} disabled={disabled} style={({ pressed }) => [st.act, { width: size, height: size, borderRadius: size / 2, opacity: disabled ? 0.4 : 1, backgroundColor: bg ?? '#fff', transform: [{ scale: pressed ? 0.9 : 1 }] }]}>
       <Ionicons name={icon} size={small ? 22 : 30} color={color} />
       {!!badge && <View style={[st.badge, { backgroundColor: badgeColor }]}><Text style={{ color: '#fff', fontSize: 10, fontWeight: '700' }}>{badge}</Text></View>}
     </Pressable>
