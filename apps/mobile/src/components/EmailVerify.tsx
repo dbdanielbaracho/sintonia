@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { api } from '@/lib/api';
+import { emailSuggestion } from '@/lib/emailTypo';
 import { Btn } from '@/components/ui';
 import { C, s } from '@/lib/theme';
 
@@ -24,6 +25,9 @@ export default function EmailVerify({ startPath, verifyPath, onDone, title, hint
         <Text style={s.h1}>{title}</Text>
         <Text style={s.muted}>{hint}</Text>
         <TextInput style={[s.input, { marginTop: 18 }]} autoCapitalize="none" keyboardType="email-address" autoComplete="email" placeholder="seu@email.com" placeholderTextColor={C.muted} value={email} onChangeText={setEmail} />
+        {!!emailSuggestion(email) && (
+          <Text style={[s.muted, { marginTop: 8 }]}>Você quis dizer <Text style={{ color: C.g1, fontWeight: '700' }} onPress={() => setEmail(emailSuggestion(email)!)}>{emailSuggestion(email)}</Text>?</Text>
+        )}
         {!!error && <Text style={s.error}>{error}</Text>}
         <Btn title={busy ? 'Enviando…' : 'Enviar código'} disabled={busy || !email.includes('@')} onPress={send} />
       </View>

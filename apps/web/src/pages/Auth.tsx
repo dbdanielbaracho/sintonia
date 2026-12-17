@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../session';
 import { api } from '../api';
+import { emailSuggestion } from '../emailTypo';
 
 type Mode = 'welcome' | 'phone' | 'code' | 'email' | 'forgot' | 'trouble' | 'mail';
 export interface AuthConfig {
@@ -105,6 +106,9 @@ export function EmailVerify({ startPath, verifyPath, onDone, title, hint, login,
         <p className="muted">{hint}</p>
         <form className="form" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <input required type="email" autoComplete="email" placeholder="seu@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+          {emailSuggestion(email) && (
+            <p className="muted">Você quis dizer <button type="button" className="link inline" onClick={() => setEmail(emailSuggestion(email)!)}>{emailSuggestion(email)}</button>?</p>
+          )}
           {error && <p className="error">{error}</p>}
           <button className="btn btn-primary" disabled={busy || !email.includes('@')}>{busy ? 'Enviando…' : 'Enviar código'}</button>
         </form>
