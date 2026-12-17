@@ -23,6 +23,8 @@ r.get('/catalog', (_req, res) => {
       freeLikes: c.limits.freeLikes, likesWindowHours: c.limits.likesWindowHours, noteMaxChars: c.limits.noteMaxChars,
       minPhotos: c.limits.minPhotos, maxPhotos: c.limits.maxPhotos, bioMaxChars: c.limits.bioMaxChars,
       messageMaxChars: c.limits.messageMaxChars, maxDistanceKm: c.limits.maxDistanceKm, boostMinutes: c.limits.boostMinutes,
+      superBoostHours: c.limits.superBoostHours, superBoostPeakStart: c.limits.superBoostPeakStart, superBoostPeakEnd: c.limits.superBoostPeakEnd,
+      musicSongsMax: c.limits.musicSongsMax, doubleDateFriends: c.limits.doubleDateFriends,
     },
   });
 });
