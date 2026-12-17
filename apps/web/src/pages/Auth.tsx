@@ -178,9 +178,9 @@ export default function Auth() {
           <p>Deslize, dê match e converse com pessoas perto de você.</p>
           {legal}
           {cfg?.google && <GoogleButton clientId={cfg.google.clientId} onToken={onGoogle} />}
-          {cfg?.phone && <button className="btn btn-white" onClick={() => go('phone')}>📱 Continuar com número de celular</button>}
-          {cfg?.emailCode && <button className="btn btn-white" onClick={() => go('mail')}>✉️ Continuar com e-mail</button>}
-          {cfg?.email && <button className="btn btn-ghost-light" onClick={() => go('email')}>✉️ E-mail e senha (ambiente de testes)</button>}
+          {cfg?.phone && <button className="btn btn-white btn-welcome" onClick={() => go('phone')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M11 18h2" /></svg> Continuar com número de celular</button>}
+          {cfg?.emailCode && <button className="btn btn-white btn-welcome" onClick={() => go('mail')}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg> Continuar com e-mail</button>}
+          {cfg?.email && <button className="btn btn-ghost-light btn-welcome" onClick={() => go('email')}>E-mail e senha (ambiente de testes)</button>}
           {error && <p className="error light">{error}</p>}
           {cfg?.emailCode && <button className="link light" onClick={() => go('trouble')}>Problemas para entrar?</button>}
         </div>
