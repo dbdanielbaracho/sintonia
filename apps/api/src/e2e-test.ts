@@ -109,7 +109,7 @@ async function main() {
   ok(reuse.status === 401, 'refresh antigo é invalidado');
 
   const cfg = await call('/auth/config');
-  ok('phone' in cfg.data && 'google' in cfg.data && 'facebook' in cfg.data, 'config dos métodos de entrada');
+  ok('phone' in cfg.data && 'google' in cfg.data && !('facebook' in cfg.data), 'config dos métodos de entrada');
   const bday = await call('/me', { method: 'PATCH', token: a.token, body: { birthdate: '1990-01-01' } });
   ok(bday.status === 400, 'aniversário não pode ser trocado');
   const badReset = await call('/auth/reset-password', { body: { token: 'x'.repeat(30), password: 'novasenha123' } });

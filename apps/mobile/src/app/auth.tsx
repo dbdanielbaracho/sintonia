@@ -1,4 +1,4 @@
-// Entrada no estilo Tinder: Apple (iPhone), Google, Facebook, número de celular — e e-mail como alternativa.
+// Entrada no estilo Tinder: Apple (iPhone), Google ou número de celular.
 // A conta nasce na hora; o perfil é preenchido no passo a passo (onboarding).
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -15,7 +15,7 @@ import EmailVerify from '@/components/EmailVerify';
 import { C, GRAD, s } from '@/lib/theme';
 
 type Mode = 'welcome' | 'phone' | 'email' | 'forgot' | 'trouble';
-interface AuthConfig { phone: boolean; google: { clientId: string } | null; apple: boolean; facebook: { appId: string } | null; email: boolean; emailCode: boolean; passwordReset: boolean }
+interface AuthConfig { phone: boolean; google: { clientId: string } | null; apple: boolean; email: boolean; emailCode: boolean; passwordReset: boolean }
 const extra = (Constants.expoConfig?.extra ?? {}) as any;
 
 // Google Sign-In nativo (só em build nativo, não no Expo Go nem na web)
@@ -25,19 +25,6 @@ async function googleIdToken(): Promise<string | null> {
   if (Platform.OS === 'android') await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
   const r = await GoogleSignin.signIn();
   return isSuccessResponse(r) ? r.data.idToken : null;
-}
-
-// Facebook: no iOS usa o "Limited Login" (token OIDC); no Android, o access token
-async function facebookToken(): Promise<{ accessToken?: string; idToken?: string } | null> {
-  const { LoginManager, AccessToken, AuthenticationToken } = await import('react-native-fbsdk-next');
-  const r = await LoginManager.logInWithPermissions(['public_profile', 'email'], 'limited');
-  if (r.isCancelled) return null;
-  if (Platform.OS === 'ios') {
-    const t = await AuthenticationToken.getAuthenticationTokenIOS();
-    return t?.authenticationToken ? { idToken: t.authenticationToken } : null;
-  }
-  const t = await AccessToken.getCurrentAccessToken();
-  return t?.accessToken ? { accessToken: t.accessToken } : null;
 }
 
 export default function Auth() {
@@ -76,10 +63,6 @@ export default function Auth() {
     const idToken = await googleIdToken();
     if (idToken) await acceptSession(await api('/auth/google', { body: { idToken } }));
   });
-  const withFacebook = () => run(async () => {
-    const t = await facebookToken();
-    if (t) await acceptSession(await api('/auth/facebook', { body: t }));
-  });
   const submitEmail = () => run(async () => {
     if (mode === 'forgot') {
       await api('/auth/forgot-password', { body: { email: email.trim() } });
@@ -97,7 +80,6 @@ export default function Auth() {
   const native = Platform.OS !== 'web';
   const showApple = !!cfg?.apple && appleOk;
   const showGoogle = !!cfg?.google && native && !!(extra.googleWebClientId || extra.googleIosClientId);
-  const showFacebook = !!cfg?.facebook && native && !!extra.facebookEnabled;
   const legal = (light: boolean) => (
     <Text style={{ color: light ? '#fff' : C.muted, fontSize: 12, textAlign: 'center', marginVertical: 14, lineHeight: 18 }}>
       Ao continuar, você concorda com nossos <Text style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(`${WEB_URL}/termos`)}>Termos</Text>. Saiba como tratamos seus dados na nossa <Text style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(`${WEB_URL}/privacidade`)}>Política de Privacidade</Text>.
@@ -125,7 +107,6 @@ export default function Auth() {
           />
         )}
         {showGoogle && pill('logo-google', 'Continuar com Google', withGoogle)}
-        {showFacebook && pill('logo-facebook', 'Continuar com Facebook', withFacebook, '#1877f2', '#fff')}
         {cfg?.phone && pill('chatbubble-ellipses', 'Continuar com número de celular', () => go('phone'))}
         {cfg?.email && pill('mail', 'E-mail e senha (ambiente de testes)', () => go('email'), 'transparent', '#fff')}
         {!!error && <Text style={{ color: '#fff', backgroundColor: 'rgba(0,0,0,.25)', padding: 8, borderRadius: 10, marginTop: 10 }}>{error}</Text>}

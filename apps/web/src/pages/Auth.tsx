@@ -1,4 +1,4 @@
-// Entrada igual ao Tinder: Google, Facebook, Apple ou número de celular — sem senha.
+// Entrada igual ao Tinder: Google, Apple ou número de celular — sem senha.
 // "Problemas para entrar?" manda um código para o e-mail da conta. O perfil é preenchido depois (Onboarding).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -7,10 +7,10 @@ import { api } from '../api';
 
 type Mode = 'welcome' | 'phone' | 'code' | 'email' | 'forgot' | 'trouble';
 export interface AuthConfig {
-  phone: boolean; google: { clientId: string } | null; apple: boolean; facebook: { appId: string } | null; email: boolean; emailCode: boolean; passwordReset: boolean;
+  phone: boolean; google: { clientId: string } | null; apple: boolean; email: boolean; emailCode: boolean; passwordReset: boolean;
 }
 
-declare global { interface Window { google?: any; FB?: any; fbAsyncInit?: () => void } }
+declare global { interface Window { google?: any } }
 
 function loadScript(src: string) {
   return new Promise<void>((resolve, reject) => {
@@ -32,19 +32,6 @@ function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: st
   }, [clientId]);
   return <div ref={el} className="google-btn" />;
 }
-
-let fbReady: Promise<void> | null = null;
-function loadFacebook(appId: string) {
-  fbReady ??= new Promise<void>((resolve, reject) => {
-    window.fbAsyncInit = () => { window.FB.init({ appId, version: 'v26.0', cookie: false, xfbml: false }); resolve(); };
-    loadScript('https://connect.facebook.net/pt_BR/sdk.js').catch(reject);
-  });
-  return fbReady;
-}
-
-const FbIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 22 12z" /></svg>
-);
 
 // Formata para E.164; o padrão é Brasil (+55)
 export function toE164(raw: string, ddi: string) {
@@ -151,7 +138,6 @@ export default function Auth() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { api<AuthConfig>('/auth/config').then(setCfg).catch(() => {}); }, []);
-  useEffect(() => { if (cfg?.facebook) loadFacebook(cfg.facebook.appId).catch(() => {}); }, [cfg?.facebook]);
 
   const run = async (fn: () => Promise<void>) => {
     setError(''); setInfo(''); setBusy(true);
@@ -160,13 +146,6 @@ export default function Auth() {
   const go = (m: Mode) => { setMode(m); setError(''); setInfo(''); };
 
   const onGoogle = (idToken: string) => run(async () => acceptSession(await api('/auth/google', { body: { idToken } })));
-  const onFacebook = () => run(async () => {
-    await loadFacebook(cfg!.facebook!.appId);
-    const token = await new Promise<string | null>((res) =>
-      window.FB.login((r: any) => res(r.authResponse?.accessToken ?? null), { scope: 'public_profile,email' }));
-    if (token) acceptSession(await api('/auth/facebook', { body: { accessToken: token } }));
-  });
-
   const submitEmail = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
@@ -199,7 +178,6 @@ export default function Auth() {
           <p>Deslize, dê match e converse com pessoas perto de você.</p>
           {legal}
           {cfg?.google && <GoogleButton clientId={cfg.google.clientId} onToken={onGoogle} />}
-          {cfg?.facebook && <button className="btn btn-facebook" disabled={busy} onClick={onFacebook}><FbIcon /> Continuar com Facebook</button>}
           {cfg?.phone && <button className="btn btn-white" onClick={() => go('phone')}>📱 Continuar com número de celular</button>}
           {cfg?.email && <button className="btn btn-ghost-light" onClick={() => go('email')}>✉️ E-mail e senha (ambiente de testes)</button>}
           {error && <p className="error light">{error}</p>}

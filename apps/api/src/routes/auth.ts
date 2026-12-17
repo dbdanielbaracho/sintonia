@@ -1,4 +1,4 @@
-// Cadastro e login iguais ao Tinder: a conta nasce pelo celular (SMS), Google, Apple ou Facebook — sem senha.
+// Cadastro e login iguais ao Tinder: a conta nasce pelo celular (SMS), Google ou Apple — sem senha.
 // O e-mail é confirmado por código e serve para entrar num aparelho novo ("Problemas para entrar?"). O perfil (regras, nome, aniversário, gênero, quem quer ver, fotos, localização)
 // é preenchido no passo a passo seguinte, em /api/me.
 import crypto from 'node:crypto';
@@ -12,7 +12,7 @@ import { meProfile } from '../profiles.js';
 import { sendEmailCode, checkEmailCode } from '../emailCodes.js';
 import {
   config, sendEmail, sendSmsCode, checkSmsCode, PHONE_RE,
-  verifyApple, verifyFacebook, verifyGoogle, type SocialIdentity,
+  verifyApple, verifyGoogle, type SocialIdentity,
 } from '../external.js';
 
 const r = Router();
@@ -44,7 +44,6 @@ r.get('/config', (_req, res) => {
     phone: config.sms,
     google: config.googleClientIds.length ? { clientId: config.googleClientIds[0] } : null,
     apple: config.appleClientIds.length > 0,
-    facebook: config.facebook ? { appId: config.facebookAppId } : null,
     emailCode: config.email,
     email: PASSWORD_LOGIN,
     passwordReset: PASSWORD_LOGIN && config.email,
@@ -159,8 +158,8 @@ r.post('/reset-password', passwordOnly, authLimiter, async (req, res) => {
   await session(row.user_id, res);
 });
 
-// ---------- Google, Apple e Facebook ----------
-const SUB_COL = { google: 'google_sub', apple: 'apple_sub', facebook: 'facebook_sub' } as const;
+// ---------- Google e Apple ----------
+const SUB_COL = { google: 'google_sub', apple: 'apple_sub' } as const;
 
 async function socialLogin(id: SocialIdentity, res: any) {
   const col = SUB_COL[id.provider];
@@ -171,7 +170,7 @@ async function socialLogin(id: SocialIdentity, res: any) {
     const same = await one<{ id: string; password_hash: string | null; email_verified_at: string | null }>(
       'SELECT id, password_hash, email_verified_at FROM users WHERE email=$1', [id.email]);
     if (same) {
-      // O Google/Apple/Facebook confirmam que a pessoa é dona do e-mail, então a conta é ligada a ela.
+      // O Google/Apple confirmam que a pessoa é dona do e-mail, então a conta é ligada a ela.
       // Uma conta antiga com senha e e-mail nunca confirmado só é ligada quando o login com senha está
       // desativado (produção): a senha é apagada, então quem a criou não consegue mais entrar nela.
       if (same.password_hash && !same.email_verified_at && PASSWORD_LOGIN)
@@ -199,12 +198,6 @@ r.post('/google', authLimiter, async (req, res) => {
 r.post('/apple', authLimiter, async (req, res) => {
   const { idToken, name } = parse(z.object({ idToken: z.string().min(20), name: z.string().max(40).nullish() }), req.body);
   await socialLogin(await verifyApple(idToken, name), res);
-});
-
-r.post('/facebook', authLimiter, async (req, res) => {
-  const body = parse(z.object({ accessToken: z.string().min(20).optional(), idToken: z.string().min(20).optional() }), req.body);
-  if (!body.accessToken && !body.idToken) throw new HttpError(400, 'Token do Facebook ausente');
-  await socialLogin(await verifyFacebook(body), res);
 });
 
 export default r;
