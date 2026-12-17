@@ -69,14 +69,16 @@ r.post('/phone/verify', authLimiter, async (req, res) => {
   await session(u!.id, res, true);
 });
 
-// ---------- E-mail + código de 6 dígitos: entra na conta ou cria uma nova, sem senha ----------
+// ---------- E-mail + código de 6 dígitos, sem senha ----------
+// signup=true ("Continuar com e-mail"): entra na conta ou cria uma nova.
+// Sem signup ("Problemas para entrar?", igual ao Tinder): só recupera conta que já existe.
 r.post('/email/start', emailLimiter, async (req, res) => {
-  const { email } = parse(z.object({ email: Email }), req.body);
+  const { email, signup } = parse(z.object({ email: Email, signup: z.boolean().optional() }), req.body);
   if (!config.email) throw new HttpError(503, 'Envio de e-mail ainda não configurado');
   const u = await one<{ id: string; name: string | null; banned: boolean }>('SELECT id, name, banned FROM users WHERE email=$1', [email]);
   let devCode: string | undefined;
   // Mesma resposta para conta nova, existente ou suspensa, para não revelar quem está cadastrado.
-  if (!u?.banned) devCode = await sendEmailCode(email, u?.id ?? null, 'login', u?.name);
+  if (u ? !u.banned : signup) devCode = await sendEmailCode(email, u?.id ?? null, 'login', u?.name);
   res.json({ ok: true, ...(devCode ? { devCode } : {}) });
 });
 

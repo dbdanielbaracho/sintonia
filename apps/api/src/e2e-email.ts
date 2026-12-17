@@ -42,9 +42,12 @@ async function main() {
   ok(reuse.status === 400, 'código não pode ser usado duas vezes');
 
   // "Problemas para entrar?"
+  // "Problemas para entrar?" não cria conta (igual ao Tinder)
+  const ghost = await call('/auth/email/start', { body: { email: `ninguem-${tag}@test.dev` } });
+  ok(ghost.status === 200 && !ghost.data.devCode, 'Problemas para entrar com e-mail sem conta: mesma resposta, nenhum código');
   // Cadastro só com e-mail: e-mail novo recebe código e a conta nasce ao confirmar
   const novo = `cadastro-${tag}@test.dev`;
-  const ns = await call('/auth/email/start', { body: { email: novo } });
+  const ns = await call('/auth/email/start', { body: { email: novo, signup: true } });
   ok(ns.status === 200 && /^\d{6}$/.test(ns.data.devCode), 'e-mail novo recebe código de cadastro');
   const nv = await call('/auth/email/verify', { body: { email: novo, code: ns.data.devCode } });
   ok(nv.status === 201 && nv.data.isNew && nv.data.user?.email === novo && nv.data.user.emailVerified && !nv.data.user.missingSteps.includes('email'),

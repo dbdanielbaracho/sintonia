@@ -87,7 +87,7 @@ export function PhoneVerify({ startPath, verifyPath, onDone, title }: { startPat
 }
 
 // E-mail + código de 6 dígitos: "Problemas para entrar?" e o passo "Qual é o seu e-mail?" do cadastro
-export function EmailVerify({ startPath, verifyPath, onDone, title, hint, login }: { startPath: string; verifyPath: string; onDone: (d: any) => void; title: string; hint: string; login?: boolean }) {
+export function EmailVerify({ startPath, verifyPath, onDone, title, hint, login, signup }: { startPath: string; verifyPath: string; onDone: (d: any) => void; title: string; hint: string; login?: boolean; signup?: boolean }) {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -96,7 +96,7 @@ export function EmailVerify({ startPath, verifyPath, onDone, title, hint, login 
   const [wait, setWait] = useState(0);
   useEffect(() => { if (wait > 0) { const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); } }, [wait]);
   const run = async (fn: () => Promise<void>) => { setError(''); setBusy(true); try { await fn(); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
-  const send = () => run(async () => { await api(startPath, { body: { email: email.trim() } }); setCode(''); setWait(30); setStep('code'); });
+  const send = () => run(async () => { await api(startPath, { body: { email: email.trim(), ...(signup ? { signup: true } : {}) } }); setCode(''); setWait(30); setStep('code'); });
 
   if (step === 'email')
     return (
@@ -192,7 +192,7 @@ export default function Auth() {
       <button className="link back" onClick={() => go(mode === 'forgot' ? 'email' : 'welcome')}>← Voltar</button>
       {mode === 'phone' && <PhoneVerify startPath="/auth/phone/start" verifyPath="/auth/phone/verify" onDone={acceptSession} />}
       {mode === 'mail' && (
-        <EmailVerify startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
+        <EmailVerify signup startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
           title="Qual é o seu e-mail?" hint="Vamos mandar um código de 6 dígitos. Se você já tem conta, entra nela; se não, criamos uma agora — sem senha." />
       )}
       {mode === 'trouble' && (

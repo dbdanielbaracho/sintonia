@@ -5,8 +5,8 @@ import { Btn } from '@/components/ui';
 import { C, s } from '@/lib/theme';
 
 // E-mail → código de 6 dígitos. Usado em "Problemas para entrar?" e no passo "Qual é o seu e-mail?".
-export default function EmailVerify({ startPath, verifyPath, onDone, title, hint, login }: {
-  startPath: string; verifyPath: string; onDone: (d: any) => void | Promise<void>; title: string; hint: string; login?: boolean;
+export default function EmailVerify({ startPath, verifyPath, onDone, title, hint, login, signup }: {
+  startPath: string; verifyPath: string; onDone: (d: any) => void | Promise<void>; title: string; hint: string; login?: boolean; signup?: boolean;
 }) {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
@@ -16,7 +16,7 @@ export default function EmailVerify({ startPath, verifyPath, onDone, title, hint
   const [wait, setWait] = useState(0);
   useEffect(() => { if (wait > 0) { const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); } }, [wait]);
   const run = async (fn: () => Promise<void>) => { setError(''); setBusy(true); try { await fn(); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
-  const send = () => run(async () => { await api(startPath, { body: { email: email.trim() } }); setCode(''); setWait(30); setStep('code'); });
+  const send = () => run(async () => { await api(startPath, { body: { email: email.trim(), ...(signup ? { signup: true } : {}) } }); setCode(''); setWait(30); setStep('code'); });
 
   if (step === 'email')
     return (

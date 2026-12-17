@@ -121,7 +121,7 @@ export default function Auth() {
         <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
           <Text style={[s.link, { textAlign: 'left', paddingHorizontal: 0 }]} onPress={() => go(mode === 'forgot' ? 'email' : 'welcome')}>← Voltar</Text>
           {mode === 'phone' && <PhoneVerify startPath="/auth/phone/start" verifyPath="/auth/phone/verify" onDone={acceptSession} />}
-          {mode === 'mail' && <EmailVerify startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
+          {mode === 'mail' && <EmailVerify signup startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
             title="Qual é o seu e-mail?" hint="Vamos mandar um código de 6 dígitos. Se você já tem conta, entra nela; se não, criamos uma agora — sem senha." />}
           {mode === 'trouble' && <EmailVerify login startPath="/auth/email/start" verifyPath="/auth/email/verify" onDone={acceptSession}
             title="Entrar com e-mail" hint="Digite o e-mail da sua conta. Vamos mandar um código para você entrar — sem senha." />}
